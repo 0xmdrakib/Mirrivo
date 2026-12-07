@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canReconcilePayment,
   canRefreshPaymentQuote,
+  canRetryExpiredPayment,
   paymentAmountMatches,
   paymentCurrencyMatches,
   paymentExpiry,
@@ -57,6 +58,16 @@ describe("payment grant rules", () => {
     expect(canRefreshPaymentQuote({ ...row, status: "expired" }, now)).toBe(false);
     expect(canRefreshPaymentQuote({ ...row, status: "confirming" }, now)).toBe(false);
     expect(canRefreshPaymentQuote({ ...row, payAddress: null }, now)).toBe(false);
+  });
+
+  it("allows a new attempt only for expired payments with no detected transfer", () => {
+    expect(canRetryExpiredPayment("expired", { actually_paid: "0" })).toBe(true);
+    expect(canRetryExpiredPayment("expired", null)).toBe(true);
+    expect(canRetryExpiredPayment("expired", { actually_paid: "0.001" })).toBe(false);
+    expect(canRetryExpiredPayment("expired", { payin_hash: "detected-transfer" })).toBe(false);
+    expect(canRetryExpiredPayment("expired", { actually_paid: "unknown" })).toBe(false);
+    expect(canRetryExpiredPayment("waiting", { actually_paid: 0 })).toBe(false);
+    expect(canRetryExpiredPayment("partially_paid", { actually_paid: 0 })).toBe(false);
   });
 
   it("rejects a mismatched currency or order amount", () => {

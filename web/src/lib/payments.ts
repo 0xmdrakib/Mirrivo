@@ -76,6 +76,7 @@ export type EmbeddedPayment = {
   network: string | null;
   expiresAt: string | null;
   regularRate: boolean;
+  canRetry: boolean;
   createdAt: string;
 };
 
@@ -122,6 +123,11 @@ export function paymentReceivedAmountCovers(
   if (!Number.isFinite(expected) || expected <= 0) return false;
   if (payload.actually_paid === null || payload.actually_paid === undefined) return false;
   return Number.isFinite(received) && received + Math.max(expected * 1e-8, 1e-12) >= expected;
+}
+
+export function canRetryExpiredPayment(status: string, raw: unknown) {
+  const payment = raw as { actually_paid?: unknown; payin_hash?: unknown } | null;
+  return status === "expired" && Number(payment?.actually_paid ?? 0) === 0 && !payment?.payin_hash;
 }
 
 function nowPaymentsUrl(path: string) {
@@ -483,6 +489,7 @@ export function paymentDto(payment: Pick<PaymentRow,
     network: payment.network,
     expiresAt: payment.paymentExpiresAt?.toISOString() || null,
     regularRate: usesRegularRate(payment.raw),
+    canRetry: canRetryExpiredPayment(payment.status, payment.raw),
     createdAt: payment.createdAt.toISOString(),
   };
 }

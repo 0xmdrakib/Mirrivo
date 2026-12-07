@@ -52,6 +52,8 @@ type CurrencyOption = {
   label: string;
 };
 
+type PaymentAction = "status" | "quote" | "retry";
+
 const TERMINAL_PAYMENT_STATUSES = [
   "finished",
   "partially_paid",
@@ -84,7 +86,7 @@ export function PortalClient({
   const [selectedCurrency, setSelectedCurrency] = useState("");
   const [copied, setCopied] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
-  const [paymentAction, setPaymentAction] = useState<"status" | "quote" | null>(null);
+  const [paymentAction, setPaymentAction] = useState<PaymentAction | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const paymentRequest = useRef<AbortController | null>(null);
   const checkoutOpen = Boolean(checkoutState);
@@ -139,15 +141,21 @@ export function PortalClient({
     }
   }
 
+  async function choosePaymentNetwork(plan: "annual" | "lifetime", preferredCurrency?: string | null, signal?: AbortSignal) {
+    const data = await request("/api/payments/currencies", { signal });
+    if (signal?.aborted) return;
+    const nextCurrencies = data.currencies as CurrencyOption[];
+    const preferred = nextCurrencies.find((currency) => currency.code === preferredCurrency);
+    setCurrencies(nextCurrencies);
+    setSelectedCurrency(preferred?.code || nextCurrencies[0]?.code || "");
+    setCheckoutState({ plan });
+  }
+
   async function openCheckout(plan: "annual" | "lifetime") {
     setBusy(`currencies-${plan}`);
     setNotice(null);
     try {
-      const data = await request("/api/payments/currencies");
-      const nextCurrencies = data.currencies as CurrencyOption[];
-      setCurrencies(nextCurrencies);
-      setSelectedCurrency(nextCurrencies[0]?.code || "");
-      setCheckoutState({ plan });
+      await choosePaymentNetwork(plan);
     } catch (error) {
       showError(error);
     } finally {
@@ -210,9 +218,9 @@ export function PortalClient({
     };
   }, [checkoutOpen]);
 
-  async function updatePayment(action: "status" | "quote", manual = true) {
-    const payment = checkoutState?.payment;
-    if (!payment || (paymentRequest.current && (!manual || paymentAction))) return;
+  async function updatePayment(action: PaymentAction, manual = true) {
+    if (!checkoutState?.payment || (paymentRequest.current && (!manual || paymentAction))) return;
+    const { payment, plan } = checkoutState;
     paymentRequest.current?.abort();
     const controller = new AbortController();
     paymentRequest.current = controller;
@@ -230,6 +238,14 @@ export function PortalClient({
       if (controller.signal.aborted) return;
       const next = data.payment as Payment;
       setCheckoutState((current) => current?.payment?.id === payment.id ? { ...current, payment: next } : current);
+      if (action === "retry" && next.canRetry) {
+        await choosePaymentNetwork(plan, next.payCurrency, controller.signal);
+        if (!controller.signal.aborted) {
+          setCopied("");
+          dialog.current?.querySelector<HTMLButtonElement>("header button")?.focus();
+        }
+        return;
+      }
       if (next.status === "finished" && payment.status !== "finished") {
         setNotice({ message: "Payment confirmed. Your access is now active." });
       }
@@ -539,9 +555,9 @@ function PaymentInstructions({
 }: {
   payment: Payment;
   copied: string;
-  action: "status" | "quote" | null;
+  action: PaymentAction | null;
   onCopy: (value: string, label: string) => void;
-  onUpdate: (action: "status" | "quote") => void;
+  onUpdate: (action: PaymentAction) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const [qr, setQr] = useState("");
@@ -597,7 +613,8 @@ function PaymentInstructions({
         <span className={`status-dot ${payment.status === "finished" ? "done" : terminal ? "bad" : "live"}`} />
         <span role="status">{payment.status === "finished" ? "Your license has been updated."
           : waiting && !seconds ? "Refresh the quote if you haven’t sent funds. If you already paid, check the status."
-          : payment.status === "expired" ? "The provider closed this payment. Check the status if you already sent funds."
+          : payment.canRetry ? "If you haven’t sent funds, start a new payment. If you already sent funds, check this payment’s status."
+          : payment.status === "expired" ? "This payment expired. Check its status before sending any more funds."
           : waiting ? "Waiting for a transfer." : terminal ? `Payment ${statusLabel}.` : "Checking blockchain confirmations."}</span>
         {canSend && payment.expiresAt ? <time dateTime={payment.expiresAt}>
           {payment.regularRate ? "Payment window ends in" : "Quote expires in"} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
@@ -610,6 +627,9 @@ function PaymentInstructions({
         </button>
         {waiting && !seconds ? <button className="button primary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("quote")}>
           <RefreshCw className={action === "quote" ? "spin" : undefined} size={16} /> Refresh quote
+        </button> : null}
+        {payment.canRetry ? <button className="button primary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("retry")}>
+          {action === "retry" ? <LoaderCircle className="spin" size={16} /> : <QrCode size={16} />} Start new payment
         </button> : null}
       </div> : null}
     </>

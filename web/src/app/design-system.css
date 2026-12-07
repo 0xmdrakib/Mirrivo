@@ -951,6 +951,7 @@ select:focus-visible {
 .payment-field .icon-button, .checkout-dialog-header .icon-button { width: 44px; height: 44px; }
 .checkout-warning { margin: 2px 0 0; color: var(--amber); font-size: 11px; line-height: 1.5; }
 .checkout-status-line { min-height: 52px; margin: 16px 0; padding-top: 13px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.checkout-status-line [role="status"] { min-width: 0; flex: 1; }
 .checkout-status-line time { margin-left: auto; font-size: 12px; }
 .checkout-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .checkout-actions .button, .payment-open { min-height: 44px; }
