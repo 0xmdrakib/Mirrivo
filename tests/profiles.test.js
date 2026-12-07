@@ -8,12 +8,12 @@ const test = require('node:test');
 const { ProfileStore, MAX_PROFILES } = require('../src/main/profiles');
 
 function temporaryStore() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-profiles-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-profiles-'));
   return { root, store: new ProfileStore(root) };
 }
 
 test('migrates a legacy followerId into followerIds and persists the layout default', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-migration-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-migration-'));
   fs.writeFileSync(path.join(root, 'mirror-config.json'), JSON.stringify({
     profiles: [
       { id: 'leader', name: 'Leader', dir: path.join(root, 'leader') },

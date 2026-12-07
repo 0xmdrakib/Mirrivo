@@ -24,8 +24,9 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { planPrices } from "@/lib/site";
 
 type License = {
   id: string;
@@ -64,20 +65,6 @@ type CurrencyOption = {
   label: string;
 };
 
-type EmbeddedPayment = {
-  id: string;
-  plan: string;
-  amountUsdCents: number;
-  status: string;
-  payCurrency: string | null;
-  payAmount: string | null;
-  payAddress: string | null;
-  payinExtraId: string | null;
-  network: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-};
-
 const TERMINAL_PAYMENT_STATUSES = [
   "finished",
   "partially_paid",
@@ -106,10 +93,16 @@ export function PortalClient({
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
-  const [checkoutState, setCheckoutState] = useState<{ plan: "annual" | "lifetime"; payment?: EmbeddedPayment } | null>(null);
+  const [checkoutState, setCheckoutState] = useState<{ plan: "annual" | "lifetime"; payment?: Payment } | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState("");
-  const [qr, setQr] = useState("");
   const [copied, setCopied] = useState("");
+  const [checkoutError, setCheckoutError] = useState("");
+  const [paymentAction, setPaymentAction] = useState<"status" | "quote" | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const paymentRequest = useRef<AbortController | null>(null);
+  const checkoutOpen = Boolean(checkoutState);
+  const openPaymentId = checkoutState?.payment?.id;
+  const openPaymentStatus = checkoutState?.payment?.status;
 
   function showError(error: unknown) {
     setNotice({ message: error instanceof Error ? error.message : "Something went wrong.", error: true });
@@ -177,21 +170,23 @@ export function PortalClient({
 
   function resumeCheckout(payment: Payment) {
     setCheckoutState({ plan: payment.plan as "annual" | "lifetime", payment });
+    setCheckoutError("");
     setNotice(null);
   }
 
   async function createCheckout() {
     if (!checkoutState || !selectedCurrency) return;
     setBusy("checkout-create");
-    setNotice(null);
+    setCheckoutError("");
     try {
       const data = await request("/api/payments/checkout", {
         method: "POST",
         body: JSON.stringify({ plan: checkoutState.plan, payCurrency: selectedCurrency }),
       });
-      setCheckoutState({ ...checkoutState, payment: data.payment });
+      setCheckoutState((current) => current === checkoutState ? { ...current, payment: data.payment } : current);
+      router.refresh();
     } catch (error) {
-      showError(error);
+      setCheckoutError(error instanceof Error ? error.message : "Could not create the payment.");
     } finally {
       setBusy("");
     }
@@ -200,8 +195,11 @@ export function PortalClient({
   function closeCheckout() {
     setCheckoutState(null);
     setCurrencies([]);
-    setQr("");
     setCopied("");
+    setCheckoutError("");
+    setPaymentAction(null);
+    paymentRequest.current?.abort();
+    paymentRequest.current = null;
   }
 
   async function copyPaymentValue(value: string, label: string) {
@@ -210,39 +208,67 @@ export function PortalClient({
       setCopied(label);
       window.setTimeout(() => setCopied(""), 1800);
     } catch (error) {
-      showError(error);
+      setCheckoutError(error instanceof Error ? error.message : "Could not copy this value.");
     }
   }
 
   useEffect(() => {
-    const payment = checkoutState?.payment;
-    if (!payment?.payAddress) return;
-    const qrText = payment.payinExtraId ? `${payment.payAddress}?memo=${payment.payinExtraId}` : payment.payAddress;
-    QRCode.toDataURL(qrText, { width: 220, margin: 1, color: { dark: "#17202a", light: "#ffffff" } })
-      .then(setQr)
-      .catch(() => setQr(""));
-  }, [checkoutState?.payment]);
-
-  useEffect(() => {
-    const payment = checkoutState?.payment;
-    if (!payment || TERMINAL_PAYMENT_STATUSES.includes(payment.status)) return;
-    const poll = async () => {
-      try {
-        const data = await request(`/api/payments/${payment.id}`);
-        if (data.payment) {
-          setCheckoutState((current) => current ? { ...current, payment: data.payment } : current);
-          if (data.payment.status === "finished") {
-            setNotice({ message: "Payment confirmed. Your access is now active." });
-            router.refresh();
-          }
-        }
-      } catch (error) {
-        if (error instanceof Error && !error.message.includes("too soon")) showError(error);
-      }
+    if (!checkoutOpen || !dialog.current) return;
+    const element = dialog.current;
+    const trigger = document.activeElement;
+    element.showModal();
+    return () => {
+      element.close();
+      if (trigger instanceof HTMLElement) trigger.focus();
     };
-    const timer = window.setInterval(poll, 6000);
-    return () => window.clearInterval(timer);
-  }, [checkoutState?.payment, router]);
+  }, [checkoutOpen]);
+
+  async function updatePayment(action: "status" | "quote", manual = true) {
+    const payment = checkoutState?.payment;
+    if (!payment || (paymentRequest.current && (!manual || paymentAction))) return;
+    paymentRequest.current?.abort();
+    const controller = new AbortController();
+    paymentRequest.current = controller;
+    if (manual) {
+      setCheckoutError("");
+      setPaymentAction(action);
+    }
+    try {
+      const endpoint = `/api/payments/${payment.id}${action === "quote" ? "/refresh-quote" : manual ? "?check=1" : ""}`;
+      const data = await request(endpoint, {
+        method: action === "quote" ? "POST" : "GET",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const next = data.payment as Payment;
+      setCheckoutState((current) => current?.payment?.id === payment.id ? { ...current, payment: next } : current);
+      if (next.status === "finished" && payment.status !== "finished") {
+        setNotice({ message: "Payment confirmed. Your access is now active." });
+      }
+      if (manual || next.status !== payment.status || next.expiresAt !== payment.expiresAt) router.refresh();
+    } catch (error) {
+      if (!controller.signal.aborted && manual) {
+        setCheckoutError(error instanceof Error ? error.message : "Could not update the payment.");
+      }
+    } finally {
+      if (paymentRequest.current === controller) {
+        paymentRequest.current = null;
+        if (manual) setPaymentAction(null);
+      }
+    }
+  }
+
+  const pollPayment = useEffectEvent(() => { void updatePayment("status", false); });
+  useEffect(() => {
+    if (!openPaymentId || !openPaymentStatus || TERMINAL_PAYMENT_STATUSES.includes(openPaymentStatus)) return;
+    const first = window.setTimeout(pollPayment, 0);
+    const timer = window.setInterval(pollPayment, 6000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [openPaymentId, openPaymentStatus]);
 
   async function redeem() {
     setBusy("redeem");
@@ -283,7 +309,7 @@ export function PortalClient({
       <section className="page-heading">
         <div>
           <span className="eyebrow">Account overview</span>
-          <h1>Chrome Mirror access</h1>
+          <h1>Mirrivo access</h1>
           <p>Your official build, license state, and active computer.</p>
         </div>
         <a className="button primary" href={downloadUrl} target="_blank" rel="noreferrer">
@@ -374,7 +400,7 @@ export function PortalClient({
                 <strong>{license?.lease ? deviceName(license.lease.machineInfo) : "No active computer"}</strong>
                 <small>
                   {license?.lease
-                    ? `${license.lease.appVersion ? `Chrome Mirror ${license.lease.appVersion}` : "Chrome Mirror"} · last seen ${relativeTime(license.lease.lastHeartbeatAt)}`
+                    ? `${license.lease.appVersion ? `Mirrivo ${license.lease.appVersion}` : "Mirrivo"} · last seen ${relativeTime(license.lease.lastHeartbeatAt)}`
                     : "This key can be activated on a computer."}
                 </small>
               </span>
@@ -388,7 +414,7 @@ export function PortalClient({
           </div>
         </section>
 
-        <section className="surface plans-surface">
+        <section className="surface plans-surface" id="purchase">
           <div className="surface-heading">
             <div>
               <span className="eyebrow">Hosted access</span>
@@ -396,21 +422,21 @@ export function PortalClient({
             </div>
             <Sparkles size={18} />
           </div>
-          <button className="plan-row" onClick={() => openCheckout("annual")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
+          <button className="plan-row" id="annual" onClick={() => openCheckout("annual")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
             <span className="plan-mark annual"><RefreshCw size={18} /></span>
             <span>
               <strong>365 days</strong>
               <small>Starts after your current annual expiry</small>
             </span>
-            <b>$20</b>
+            <b>${planPrices.annual / 100}</b>
           </button>
-          <button className="plan-row featured" onClick={() => openCheckout("lifetime")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
+          <button className="plan-row featured" id="lifetime" onClick={() => openCheckout("lifetime")} disabled={busy.startsWith("checkout") || busy.startsWith("currencies")}>
             <span className="plan-mark lifetime"><Sparkles size={18} /></span>
             <span>
               <strong>Lifetime</strong>
               <small>Permanent hosted access for this account</small>
             </span>
-            <b>$30</b>
+            <b>${planPrices.lifetime / 100}</b>
           </button>
           <div className="redeem-box">
             <label htmlFor="redeemCode">Access code</label>
@@ -448,7 +474,7 @@ export function PortalClient({
               <span>{payment.plan === "lifetime" ? "Lifetime" : "Annual"}</span>
               <span>${(payment.amountUsdCents / 100).toFixed(2)}</span>
               <span><i className={`status-chip ${payment.status === "finished" ? "success" : payment.status === "failed" || payment.status === "expired" ? "danger" : "pending"}`}>{payment.status.replaceAll("_", " ")}</i></span>
-              <span>{payment.payAddress && !TERMINAL_PAYMENT_STATUSES.includes(payment.status) ? <button className="link-button" onClick={() => resumeCheckout(payment)}>Resume</button> : "-"}</span>
+              <span>{payment.payAddress ? <button className="link-button payment-open" onClick={() => resumeCheckout(payment)}>Open payment</button> : "-"}</span>
             </div>
           )) : (
             <div className="table-empty">No hosted-service payments yet.</div>
@@ -468,12 +494,11 @@ export function PortalClient({
       </section>
 
       {checkoutState ? (
-        <div className="checkout-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeCheckout()}>
-          <section className="checkout-dialog" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+        <dialog ref={dialog} className="checkout-dialog" aria-labelledby="checkout-title" onCancel={(event) => { event.preventDefault(); closeCheckout(); }}>
             <header className="checkout-dialog-header">
               <div>
                 <span className="eyebrow">Secure crypto checkout</span>
-                <h2 id="checkout-title">{checkoutState.payment ? "Send payment" : "Choose a network"}</h2>
+                <h2 id="checkout-title">{checkoutState.payment ? "Payment details" : "Choose a network"}</h2>
               </div>
               <button className="icon-button" onClick={closeCheckout} title="Close checkout"><X size={18} /></button>
             </header>
@@ -486,6 +511,7 @@ export function PortalClient({
                       className={`currency-option${selectedCurrency === currency.code ? " selected" : ""}`}
                       key={currency.code}
                       onClick={() => setSelectedCurrency(currency.code)}
+                      aria-pressed={selectedCurrency === currency.code}
                     >
                       <span className="currency-icon"><Network size={18} /></span>
                       <span><strong>{currency.asset}</strong><small>{currency.network}</small></span>
@@ -499,10 +525,17 @@ export function PortalClient({
                 </button>
               </>
             ) : (
-              <PaymentInstructions payment={checkoutState.payment} qr={qr} copied={copied} onCopy={copyPaymentValue} />
+              <PaymentInstructions
+                key={checkoutState.payment.id}
+                payment={checkoutState.payment}
+                copied={copied}
+                action={paymentAction}
+                onCopy={copyPaymentValue}
+                onUpdate={updatePayment}
+              />
             )}
-          </section>
-        </div>
+            {checkoutError ? <p className="inline-alert error" role="alert">{checkoutError}</p> : null}
+        </dialog>
       ) : null}
     </div>
   );
@@ -510,17 +543,44 @@ export function PortalClient({
 
 function PaymentInstructions({
   payment,
-  qr,
   copied,
+  action,
   onCopy,
+  onUpdate,
 }: {
-  payment: EmbeddedPayment;
-  qr: string;
+  payment: Payment;
   copied: string;
+  action: "status" | "quote" | null;
   onCopy: (value: string, label: string) => void;
+  onUpdate: (action: "status" | "quote") => void;
 }) {
+  const [now, setNow] = useState(() => Date.now());
+  const [qr, setQr] = useState("");
+  const qrText = payment.payAddress && (payment.payinExtraId ? `${payment.payAddress}?memo=${payment.payinExtraId}` : payment.payAddress);
+  const expiry = Date.parse(payment.expiresAt ?? "");
+  const seconds = Math.max(0, Math.ceil((expiry - now) / 1000)) || 0;
+  const amount = payment.payAmount?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
+  const waiting = payment.status === "waiting";
+  const canSend = waiting && seconds > 0 && Boolean(payment.payAddress && payment.payAmount);
   const terminal = TERMINAL_PAYMENT_STATUSES.includes(payment.status);
-  const statusLabel = payment.status === "finished" ? "Payment confirmed" : payment.status.replaceAll("_", " ");
+  const statusLabel = payment.status === "finished" ? "Payment confirmed" : waiting && !seconds ? "Quote expired" : payment.status.replaceAll("_", " ");
+  const canCheck = !terminal || ["expired", "partially_paid"].includes(payment.status);
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
+
+  useEffect(() => {
+    if (!qrText) return;
+    let current = true;
+    QRCode.toDataURL(qrText, { width: 220, margin: 2, color: { dark: "#17202a", light: "#ffffff" } })
+      .then((image) => { if (current) setQr(image); })
+      .catch(() => { if (current) setQr(""); });
+    return () => { current = false; };
+  }, [qrText]);
+
   return (
     <>
       <div className="checkout-summary">
@@ -528,23 +588,34 @@ function PaymentInstructions({
         <span><small>Network</small><strong>{payment.network || payment.payCurrency}</strong></span>
         <i className={`status-chip ${payment.status === "finished" ? "success" : terminal ? "danger" : "pending"}`}>{statusLabel}</i>
       </div>
-      <div className="checkout-payment-grid">
+      {canSend ? <div className="checkout-payment-grid">
         <div className="qr-panel">
-          {qr ? <Image src={qr} alt="Payment QR code" width={188} height={188} unoptimized /> : <LoaderCircle className="spin" size={24} />}
-          <small>Scan with your wallet</small>
+          {qr ? <><Image src={qr} alt="Payment QR code" width={188} height={188} unoptimized /><small>Scan with your wallet</small></> : <small>Use the address in your wallet.</small>}
         </div>
         <div className="payment-fields">
-          <PaymentField label={`Send exactly (${payment.payCurrency || "crypto"})`} value={payment.payAmount || "Unavailable"} copied={copied === "amount"} onCopy={() => payment.payAmount && onCopy(payment.payAmount, "amount")} />
+          <PaymentField label={`Send exactly (${payment.payCurrency || "crypto"})`} value={amount || "Unavailable"} copied={copied === "amount"} onCopy={() => amount && onCopy(amount, "amount")} />
           <PaymentField label="Payment address" value={payment.payAddress || "Unavailable"} copied={copied === "address"} onCopy={() => payment.payAddress && onCopy(payment.payAddress, "address")} />
           {payment.payinExtraId ? <PaymentField label="Memo / destination tag" value={payment.payinExtraId} copied={copied === "memo"} onCopy={() => onCopy(payment.payinExtraId!, "memo")} /> : null}
           <p className="checkout-warning">Send only {payment.payCurrency} on the {payment.network} network. Sending another asset or network may permanently lose funds.</p>
         </div>
-      </div>
+      </div> : null}
       <div className="checkout-status-line">
         <span className={`status-dot ${payment.status === "finished" ? "done" : terminal ? "bad" : "live"}`} />
-        <span>{payment.status === "finished" ? "Your license is being updated." : terminal ? `Payment ${statusLabel}.` : "Waiting for blockchain confirmation..."}</span>
-        {payment.expiresAt ? <time>Expires {shortDateTime(payment.expiresAt)}</time> : null}
+        <span role="status">{payment.status === "finished" ? "Your license has been updated."
+          : waiting && !seconds ? "Refresh the quote if you haven’t sent funds. If you already paid, check the status."
+          : payment.status === "expired" ? "The provider closed this payment. Check the status if you already sent funds."
+          : waiting ? "Waiting for a transfer." : terminal ? `Payment ${statusLabel}.` : "Checking blockchain confirmations."}</span>
+        {canSend && payment.expiresAt ? <time dateTime={payment.expiresAt}>Quote expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</time> : null}
       </div>
+      <PaymentField label="Payment reference" value={payment.id} copied={copied === "reference"} onCopy={() => onCopy(payment.id, "reference")} />
+      {canCheck ? <div className="checkout-actions">
+        <button className="button secondary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("status")}>
+          <RefreshCw className={action === "status" ? "spin" : undefined} size={16} /> Check status
+        </button>
+        {waiting && !seconds ? <button className="button primary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("quote")}>
+          <RefreshCw className={action === "quote" ? "spin" : undefined} size={16} /> Refresh quote
+        </button> : null}
+      </div> : null}
     </>
   );
 }
@@ -564,10 +635,6 @@ function capitalize(value: string) {
 
 function shortDate(value: string) {
   return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric" }).format(new Date(value));
-}
-
-function shortDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value));
 }
 
 function relativeTime(value: string) {

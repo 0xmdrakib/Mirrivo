@@ -1,6 +1,6 @@
 {
-  "name": "chrome-mirror",
-  "version": "2.0.15",
+  "name": "mirrivo",
+  "version": "2.0.16",
   "description": "Mirror one Chrome profile to up to 24 follower profiles with an optional hosted licensing service.",
   "main": "src/main/main.js",
   "author": "Md. Rakib",
@@ -26,12 +26,12 @@
   },
   "build": {
     "appId": "com.rakib.chromemirror",
-    "productName": "Chrome Mirror",
+    "productName": "Mirrivo",
     "icon": "build/icon.ico",
     "directories": {
       "output": "dist"
     },
-    "artifactName": "Chrome-Mirror-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Mirrivo-${version}-${os}-${arch}.${ext}",
     "files": [
       "build-app/**/*",
       "package.json",
@@ -52,7 +52,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Chrome Mirror"
+      "shortcutName": "Mirrivo"
     },
     "electronFuses": {
       "runAsNode": false,

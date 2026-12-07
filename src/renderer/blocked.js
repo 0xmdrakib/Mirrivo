@@ -90,7 +90,7 @@ retryBtn.addEventListener('click', async () => {
 
   try {
     if (!window.api || !window.api.retryLicense) {
-      throw new Error('License verification is unavailable. Please restart Chrome Mirror.');
+      throw new Error('License verification is unavailable. Please restart Mirrivo.');
     }
 
     const result = await window.api.retryLicense();
@@ -99,7 +99,7 @@ retryBtn.addEventListener('click', async () => {
     }
 
     if (result.state === 'active') {
-      setRetryStatus('License verified. Opening Chrome Mirror...', 'success');
+      setRetryStatus('License verified. Opening Mirrivo...', 'success');
       return;
     }
 

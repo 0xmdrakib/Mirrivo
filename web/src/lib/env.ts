@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { currentGitHubUrl, releaseUrl, repositoryUrl } from "@/lib/site";
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
@@ -14,8 +15,8 @@ const schema = z.object({
   NOWPAYMENTS_IPN_SECRET: z.string().default(""),
   NOWPAYMENTS_API_URL: z.string().url().default("https://api-sandbox.nowpayments.io/v1"),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
-  NEXT_PUBLIC_GITHUB_REPO: z.string().url(),
-  NEXT_PUBLIC_DOWNLOAD_URL: z.string().url(),
+  NEXT_PUBLIC_GITHUB_REPO: z.string().url().default(repositoryUrl).transform(currentGitHubUrl),
+  NEXT_PUBLIC_DOWNLOAD_URL: z.string().url().default(releaseUrl).transform(currentGitHubUrl),
 });
 
 export const env = schema.parse({

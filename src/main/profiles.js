@@ -63,7 +63,7 @@ class ProfileStore {
 
   create(name) {
     if (this.config.profiles.length >= MAX_PROFILES) {
-      throw new Error(`Chrome Mirror supports up to ${MAX_PROFILES} profiles.`);
+      throw new Error(`Mirrivo supports up to ${MAX_PROFILES} profiles.`);
     }
     const id = crypto.randomBytes(6).toString('hex');
     const dir = path.join(this.profilesDir, id);

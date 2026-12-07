@@ -38,7 +38,17 @@ async function verifyPasteAndDashboard(server, userDataDir) {
   try {
     const page = await app.firstWindow();
     await page.waitForSelector('#keyInput');
-    assert.equal(await page.title(), 'Activate Chrome Mirror');
+    assert.equal(await page.title(), 'Activate Mirrivo');
+
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async (url) => { globalThis.lastPurchaseUrl = url; };
+    });
+    await page.getByRole('button', { name: 'Get a license' }).click();
+    assert.equal(
+      await app.evaluate(() => globalThis.lastPurchaseUrl),
+      'https://chromemirror.rakibhq.xyz/#pricing'
+    );
+    assert.equal(await page.title(), 'Activate Mirrivo');
 
     const pasted = await page.locator('#keyInput').evaluate((input, key) => {
       input.value = 'CMIR-OLD';
@@ -68,7 +78,7 @@ async function verifyPasteAndDashboard(server, userDataDir) {
 
     await page.locator('#activateBtn').click();
     await page.waitForSelector('#startBtn', { timeout: 10_000 });
-    assert.equal(await page.title(), 'Chrome Mirror');
+    assert.equal(await page.title(), 'Mirrivo');
 
     const dashboard = await page.evaluate(() => {
       const ids = ['tileNowBtn', 'pauseResumeBtn', 'stopBtn', 'startBtn'];
@@ -128,7 +138,7 @@ async function verifyRetry(server, userDataDir) {
   try {
     const page = await app.firstWindow();
     await page.waitForSelector('#retryBtn');
-    assert.equal(await page.title(), 'Chrome Mirror - Locked');
+    assert.equal(await page.title(), 'Mirrivo - Locked');
 
     let navigationCount = 0;
     page.on('framenavigated', (frame) => {
@@ -147,7 +157,7 @@ async function verifyRetry(server, userDataDir) {
 
     await page.locator('#retryBtn').click();
     await page.waitForSelector('#startBtn', { timeout: 10_000 });
-    assert.equal(await page.title(), 'Chrome Mirror');
+    assert.equal(await page.title(), 'Mirrivo');
     assert.equal(navigationCount, 1, 'successful retry must navigate exactly once');
   } finally {
     await app.close();
@@ -163,7 +173,7 @@ async function verifySavedActivation(server, userDataDir) {
   try {
     const page = await app.firstWindow();
     await page.waitForSelector('#startBtn', { timeout: 10_000 });
-    assert.equal(await page.title(), 'Chrome Mirror');
+    assert.equal(await page.title(), 'Mirrivo');
     assert.equal(await page.locator('#keyInput').count(), 0, 'saved activation must not ask for the key again');
   } finally {
     await app.close();
@@ -172,7 +182,7 @@ async function verifySavedActivation(server, userDataDir) {
 }
 
 async function verifyExpiredSessionResume(server) {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-resume-'));
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-resume-'));
   const apiUrl = `${server.baseUrl}/api/v1/license-expired-session`;
   const activationCallsBefore = server.stats().activationCalls;
   try {
@@ -204,7 +214,7 @@ async function verifyExpiredSessionResume(server) {
 }
 
 async function verifyMissingResumeEndpointFallback(server) {
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-no-resume-'));
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-no-resume-'));
   const apiUrl = `${server.baseUrl}/api/v1/license-expired-no-resume`;
   try {
     const first = await launch(userDataDir, apiUrl, 600_000);
@@ -234,7 +244,7 @@ async function verifyMissingResumeEndpointFallback(server) {
 
 (async () => {
   fs.mkdirSync(artifactDir, { recursive: true });
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-ui-'));
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-ui-'));
   const server = await createMockLicenseServer();
 
   try {

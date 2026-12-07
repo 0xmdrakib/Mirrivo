@@ -3,6 +3,7 @@
 const form = document.getElementById('activateForm');
 const keyInput = document.getElementById('keyInput');
 const btn = document.getElementById('activateBtn');
+const purchaseBtn = document.getElementById('purchaseBtn');
 const errorBox = document.getElementById('errorBox');
 const toast = document.getElementById('toast');
 const {
@@ -10,7 +11,7 @@ const {
   formatLicenseKeyEdit,
   formatLicenseKeyPaste,
   isCompleteLicenseKey,
-} = window.ChromeMirrorLicenseKey;
+} = window.MirrivoLicenseKey;
 
 let composing = false;
 let submitting = false;
@@ -59,6 +60,17 @@ function showToast(message) {
   setTimeout(() => { toast.hidden = true; }, 2200);
 }
 
+purchaseBtn.addEventListener('click', async () => {
+  purchaseBtn.disabled = true;
+  try {
+    await window.api.openLicensePurchase();
+  } catch {
+    showError('Could not open the Mirrivo website in your browser.');
+  } finally {
+    purchaseBtn.disabled = false;
+  }
+});
+
 const FRIENDLY_ERRORS = {
   INVALID_KEY: 'That license key was not found. Please check and try again.',
   SUSPENDED: 'This license is suspended. Contact the administrator.',
@@ -93,7 +105,7 @@ form.addEventListener('submit', async (event) => {
     if (result.ok) {
       activated = true;
       btn.textContent = 'Activated';
-      showToast('Activated. Opening Chrome Mirror...');
+      showToast('Activated. Opening Mirrivo...');
       return;
     }
 

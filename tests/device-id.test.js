@@ -8,7 +8,7 @@ const test = require('node:test');
 const { isDeviceId, persistDeviceId, readDeviceId } = require('../src/main/device-id');
 
 test('persists one stable installation device id across restarts', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-device-id-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-device-id-'));
   const file = path.join(root, 'device-id');
   const value = '0123456789abcdef0123456789abcdef';
   try {

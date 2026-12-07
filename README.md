@@ -1,10 +1,10 @@
-# Chrome Mirror
+# Mirrivo
 
-Chrome Mirror is a Windows desktop application that mirrors actions from one leader Chrome profile to up to 24 follower profiles.
+Mirrivo is a Windows desktop application that mirrors actions from one leader Chrome profile to up to 24 follower profiles.
 
 Website: [chromemirror.rakibhq.xyz](https://chromemirror.rakibhq.xyz/)
 
-Download: [Latest GitHub release](https://github.com/0xmdrakib/ChromeMirror/releases/latest)
+Download: [Latest GitHub release](https://github.com/0xmdrakib/Mirrivo/releases/latest)
 
 ---
 
@@ -23,17 +23,17 @@ Download: [Latest GitHub release](https://github.com/0xmdrakib/ChromeMirror/rele
 
 - Windows 10 or Windows 11
 - Google Chrome
-- An active Chrome Mirror licence for the official desktop build
+- An active Mirrivo licence for the official desktop build
 
 ## Download
 
-Download the Windows installer from the [Releases page](https://github.com/0xmdrakib/ChromeMirror/releases). The release also includes a ZIP containing only the installer EXE.
+Download the Windows installer from the [Releases page](https://github.com/0xmdrakib/Mirrivo/releases). The release also includes a ZIP containing only the installer EXE.
 
-Purchase and manage your licence from the [Chrome Mirror website](https://chromemirror.rakibhq.xyz/).
+Purchase and manage your licence from the [Mirrivo website](https://chromemirror.rakibhq.xyz/).
 
 ## Responsible use
 
-Use Chrome Mirror only with browser profiles and websites you are authorized to control. Follow website terms, automation limits, and applicable law.
+Use Mirrivo only with browser profiles and websites you are authorized to control. Follow website terms, automation limits, and applicable law.
 
 ## License
 

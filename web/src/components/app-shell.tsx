@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { currentGitHubUrl, repositoryUrl } from "@/lib/site";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -41,12 +42,12 @@ export function AppShell({ user, isAdmin, children }: Props) {
   return (
     <div className="portal-shell">
       <aside className="portal-sidebar">
-        <Link className="portal-brand" href="/dashboard" aria-label="Chrome Mirror dashboard">
+        <Link className="portal-brand" href="/" aria-label="Mirrivo home">
           <span className="portal-logo">
-            <Image src="/brand-icon.png" alt="Chrome Mirror" width={34} height={34} priority />
+            <Image src="/brand-icon.png" alt="Mirrivo" width={34} height={34} priority />
           </span>
           <span>
-            <strong>Chrome Mirror</strong>
+            <strong>Mirrivo</strong>
             <small>Access console</small>
           </span>
         </Link>
@@ -56,14 +57,14 @@ export function AppShell({ user, isAdmin, children }: Props) {
             <LayoutDashboard size={17} />
             Dashboard
           </Link>
-          <a href="#license">
+          <Link href="/dashboard#license">
             <KeyRound size={17} />
             License
-          </a>
-          <a href="#payments">
+          </Link>
+          <Link href="/dashboard#payments">
             <Activity size={17} />
             Payments
-          </a>
+          </Link>
           {isAdmin ? (
             <Link className={pathname.startsWith("/admin") ? "active" : ""} href="/admin">
               <ShieldCheck size={17} />
@@ -74,7 +75,7 @@ export function AppShell({ user, isAdmin, children }: Props) {
 
         <div className="portal-sidebar-foot">
           <a
-            href={process.env.NEXT_PUBLIC_GITHUB_REPO}
+            href={currentGitHubUrl(process.env.NEXT_PUBLIC_GITHUB_REPO || repositoryUrl)}
             target="_blank"
             rel="noreferrer"
           >

@@ -85,7 +85,7 @@ async function main() {
   const chrome = findChrome();
   assert.ok(chrome, 'Google Chrome is required for the real Chrome Web Store mirror test');
 
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-cws-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-cws-'));
   const loaded = loadMirrorEngine(root, packagedAsarPath());
   const { MirrorEngine } = loaded;
   const leaderDir = path.join(root, 'leader');

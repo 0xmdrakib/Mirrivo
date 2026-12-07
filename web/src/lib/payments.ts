@@ -5,12 +5,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { env } from "@/lib/env";
 import { grantPlan, type GrantPlan } from "@/lib/license-service";
+import { planPrices } from "@/lib/site";
 import { ApiError } from "@/lib/utils";
 
-const PLAN_PRICE_CENTS: Record<GrantPlan, number> = {
-  annual: 2000,
-  lifetime: 3000,
-};
 const TERMINAL_STATUSES = new Set([
   "finished",
   "partially_paid",
@@ -20,8 +17,9 @@ const TERMINAL_STATUSES = new Set([
   "cancelled",
   "canceled",
 ]);
+const RECOVERABLE_STATUSES = new Set(["expired", "partially_paid"]);
+const TRANSFER_STATUSES = new Set(["confirming", "confirmed", "sending", "spending", "partially_paid"]);
 const POLL_INTERVAL_MS = 5_000;
-const PAYMENT_LIFETIME_MS = 20 * 60 * 1000;
 
 type NowPaymentsCurrencyResponse = {
   currencies?: unknown[];
@@ -69,7 +67,7 @@ export type EmbeddedPayment = {
 let currencyCache: { value: StablecoinOption[]; expiresAt: number } | null = null;
 
 export function planPriceCents(plan: GrantPlan) {
-  return PLAN_PRICE_CENTS[plan];
+  return planPrices[plan];
 }
 
 export function shouldApplyPaymentGrant(status: string, grantAppliedAt: Date | null) {
@@ -78,7 +76,8 @@ export function shouldApplyPaymentGrant(status: string, grantAppliedAt: Date | n
 
 export function canReconcilePayment(status: string, grantAppliedAt: Date | null) {
   const normalized = status.toLowerCase();
-  return !TERMINAL_STATUSES.has(normalized) || (normalized === "finished" && !grantAppliedAt);
+  return !TERMINAL_STATUSES.has(normalized) || RECOVERABLE_STATUSES.has(normalized)
+    || (normalized === "finished" && !grantAppliedAt);
 }
 
 export function paymentAmountMatches(
@@ -218,12 +217,19 @@ export async function getStablecoinOptions() {
   return options;
 }
 
-function paymentExpiry(payload: NowPaymentsPayment) {
-  const explicit = payload.expiration_estimate_date || payload.valid_until;
-  const parsed = explicit ? new Date(explicit) : null;
-  if (parsed && Number.isFinite(parsed.getTime())) return parsed;
-  const created = payload.created_at ? new Date(payload.created_at) : new Date();
-  return new Date(created.getTime() + PAYMENT_LIFETIME_MS);
+function quoteExpiry(payload: NowPaymentsPayment) {
+  for (const value of [payload.expiration_estimate_date, payload.valid_until]) {
+    const timestamp = Date.parse(value ?? "");
+    if (Number.isFinite(timestamp)) return new Date(timestamp);
+  }
+  return null;
+}
+
+export function paymentExpiry(payload: NowPaymentsPayment, now = Date.now()) {
+  const created = Date.parse(payload.created_at ?? "");
+  // Fixed-rate checkout has shorter provider limits when no expiry is returned.
+  const fixedRateMinutes = payload.pay_currency?.toLowerCase() === "usdtbsc" ? 5 : 10;
+  return quoteExpiry(payload) ?? new Date((Number.isFinite(created) ? created : now) + fixedRateMinutes * 60_000);
 }
 
 function paymentIpnUrl() {
@@ -266,8 +272,8 @@ export async function createEmbeddedPayment(
         order_id: orderId,
         order_description:
           plan === "lifetime"
-            ? "Chrome Mirror lifetime hosted access"
-            : "Chrome Mirror annual hosted access",
+            ? "Mirrivo lifetime hosted access"
+            : "Mirrivo annual hosted access",
         ipn_callback_url: paymentIpnUrl(),
         is_fixed_rate: true,
         is_fee_paid_by_user: false,
@@ -328,7 +334,7 @@ export async function createEmbeddedPayment(
   }
 }
 
-export async function processPaymentUpdate(payload: Record<string, unknown>) {
+export async function processPaymentUpdate(payload: NowPaymentsPayment, fromProviderStatus = false) {
   const orderId = String(payload.order_id || "");
   const providerStatus = String(payload.payment_status || "").toLowerCase();
   if (!orderId || !providerStatus) {
@@ -348,21 +354,29 @@ export async function processPaymentUpdate(payload: Record<string, unknown>) {
     if (payment.providerPaymentId && providerPaymentId !== payment.providerPaymentId) {
       throw new ApiError("PAYMENT_ID_MISMATCH", "Payment ID does not match the order.", 400);
     }
-    const payAmount = payload.pay_amount == null ? null : String(payload.pay_amount);
-    const payCurrency = payload.pay_currency ? String(payload.pay_currency).toLowerCase() : null;
+    if (!providerPaymentId || !paymentAmountMatches(payload, payment.amountUsdCents)
+      || !paymentCurrencyMatches(payload, payment.payCurrency)) {
+      throw new ApiError("PAYMENT_DETAILS_MISMATCH", "Payment details do not match the order.", 400);
+    }
+    if (payment.status === "refunded" || (payment.grantAppliedAt && providerStatus !== "refunded")) {
+      return { granted: false, duplicate: Boolean(payment.grantAppliedAt) };
+    }
+    if (providerStatus === "waiting" && (TERMINAL_STATUSES.has(payment.status) || TRANSFER_STATUSES.has(payment.status))) {
+      return { granted: false, duplicate: false };
+    }
     const now = new Date();
+    const renewedQuote = fromProviderStatus && canRefreshPaymentQuote(payment, now) && isUnfunded(payload)
+      && payload.pay_address === payment.payAddress ? readRenewedQuote(payload, now) : null;
+    const previousAmounts = previousQuoteAmounts(payment.raw);
+    if (renewedQuote && payment.payAmount) previousAmounts.push(payment.payAmount);
 
     await tx
       .update(schema.payments)
       .set({
         providerPaymentId: providerPaymentId ?? payment.providerPaymentId,
         status: providerStatus,
-        payCurrency: payCurrency ?? payment.payCurrency,
-        payAmount: payAmount ?? payment.payAmount,
-        payAddress: payload.pay_address ? String(payload.pay_address) : payment.payAddress,
-        payinExtraId: payload.payin_extra_id ? String(payload.payin_extra_id) : payment.payinExtraId,
-        network: payload.network ? String(payload.network) : payment.network,
-        raw: payload,
+        ...renewedQuote,
+        raw: { ...payload, previousQuoteAmounts: previousAmounts },
         updatedAt: now,
         finishedAt: providerStatus === "finished" ? payment.finishedAt ?? now : payment.finishedAt,
       })
@@ -371,13 +385,8 @@ export async function processPaymentUpdate(payload: Record<string, unknown>) {
     if (!shouldApplyPaymentGrant(providerStatus, payment.grantAppliedAt)) {
       return { granted: false, duplicate: Boolean(payment.grantAppliedAt) };
     }
-    if (!paymentAmountMatches(payload, payment.amountUsdCents)) {
-      throw new ApiError("PAYMENT_AMOUNT_MISMATCH", "Payment amount does not match the order.", 400);
-    }
-    if (!paymentCurrencyMatches(payload, payment.payCurrency)) {
-      throw new ApiError("PAYMENT_CURRENCY_MISMATCH", "Payment currency does not match the order.", 400);
-    }
-    if (!paymentReceivedAmountCovers(payload, payment.payAmount)) {
+    if (!paymentReceivedAmountCovers(payload, payment.payAmount)
+      && !previousAmounts.some((amount) => Number(amount) === Number(payload.pay_amount) && paymentReceivedAmountCovers(payload, amount))) {
       throw new ApiError("PAYMENT_UNDERPAID", "The received crypto amount is below the order amount.", 400);
     }
 
@@ -397,6 +406,32 @@ export async function processPaymentUpdate(payload: Record<string, unknown>) {
 }
 
 type PaymentRow = typeof schema.payments.$inferSelect;
+
+function previousQuoteAmounts(raw: PaymentRow["raw"]): string[] {
+  const amounts = (raw as { previousQuoteAmounts?: unknown } | null)?.previousQuoteAmounts;
+  return Array.isArray(amounts) ? amounts.filter((amount): amount is string => typeof amount === "string") : [];
+}
+
+export function canRefreshPaymentQuote(
+  payment: Pick<PaymentRow, "status" | "paymentExpiresAt" | "payAddress" | "providerPaymentId">,
+  now: Date,
+) {
+  return payment.status === "waiting" && Boolean(payment.payAddress && payment.providerPaymentId)
+    && (!payment.paymentExpiresAt || payment.paymentExpiresAt <= now);
+}
+
+function isUnfunded(payload: NowPaymentsPayment) {
+  return payload.payment_status?.toLowerCase() === "waiting"
+    && Number(payload.actually_paid ?? 0) === 0 && !payload.payin_hash;
+}
+
+function readRenewedQuote(payload: NowPaymentsPayment, now: Date) {
+  const paymentExpiresAt = quoteExpiry(payload);
+  const amount = Number(payload.pay_amount);
+  if (!paymentExpiresAt || paymentExpiresAt <= now || !Number.isFinite(amount) || amount <= 0
+    || (typeof payload.pay_amount !== "number" && typeof payload.pay_amount !== "string")) return null;
+  return { payAmount: String(payload.pay_amount), paymentExpiresAt };
+}
 
 function paymentDto(payment: Pick<PaymentRow,
   "id" | "plan" | "amountUsdCents" | "status" | "payCurrency" | "payAmount" |
@@ -426,15 +461,7 @@ async function findPayment(paymentId: string, userId?: string) {
   return payment;
 }
 
-export async function reconcilePayment(
-  paymentId: string,
-  options: { userId?: string; force?: boolean } = {},
-) {
-  let payment = await findPayment(paymentId, options.userId);
-  const recentlyPolled = payment.lastPolledAt && Date.now() - payment.lastPolledAt.getTime() < POLL_INTERVAL_MS;
-  if (!canReconcilePayment(payment.status, payment.grantAppliedAt) || (recentlyPolled && !options.force)) {
-    return { payment: paymentDto(payment), granted: false, duplicate: Boolean(payment.grantAppliedAt) };
-  }
+async function readProviderPayment(payment: PaymentRow) {
   if (!payment.providerPaymentId) {
     throw new ApiError("PAYMENT_PENDING", "The provider has not assigned a payment ID yet.", 409);
   }
@@ -448,18 +475,75 @@ export async function reconcilePayment(
   if (!response.ok) {
     throw new ApiError("PAYMENT_PROVIDER_ERROR", "Unable to reconcile this payment.", 502);
   }
-  if (payload.payment_id && String(payload.payment_id) !== payment.providerPaymentId) {
+  if (String(payload.payment_id) !== payment.providerPaymentId) {
     throw new ApiError("PAYMENT_ID_MISMATCH", "The provider returned a different payment.", 502);
   }
   if (payload.order_id && payload.order_id !== payment.orderId) {
     throw new ApiError("PAYMENT_ORDER_MISMATCH", "The provider returned a different order.", 502);
   }
   payload.order_id = payment.orderId;
+  return payload;
+}
+
+export async function reconcilePayment(
+  paymentId: string,
+  options: { userId?: string; force?: boolean } = {},
+) {
+  let payment = await findPayment(paymentId, options.userId);
+  const recentlyPolled = payment.lastPolledAt && Date.now() - payment.lastPolledAt.getTime() < POLL_INTERVAL_MS;
+  if (!payment.providerPaymentId || !canReconcilePayment(payment.status, payment.grantAppliedAt)
+    || (recentlyPolled && !options.force)) {
+    return { payment: paymentDto(payment), granted: false, duplicate: Boolean(payment.grantAppliedAt) };
+  }
+
+  const payload = await readProviderPayment(payment);
+  const result = await processPaymentUpdate(payload, true);
   await db
     .update(schema.payments)
     .set({ lastPolledAt: new Date() })
     .where(eq(schema.payments.id, payment.id));
-  const result = await processPaymentUpdate(payload);
   payment = await findPayment(paymentId, options.userId);
   return { payment: paymentDto(payment), ...result };
+}
+
+export async function refreshPaymentQuote(userId: string, paymentId: string) {
+  const payment = await findPayment(paymentId, userId);
+  if (!canRefreshPaymentQuote(payment, new Date())) return paymentDto(payment);
+  const latest = await readProviderPayment(payment);
+  await processPaymentUpdate(latest, true);
+
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(schema.payments)
+      .where(and(eq(schema.payments.id, paymentId), eq(schema.payments.userId, userId)))
+      .for("update");
+    if (!current) throw new ApiError("PAYMENT_NOT_FOUND", "Payment was not found.", 404);
+    if (!canRefreshPaymentQuote(current, new Date())) return paymentDto(current);
+    if (!isUnfunded(latest) || latest.pay_address !== current.payAddress
+      || String(latest.payin_extra_id || "") !== String(current.payinExtraId || "")) {
+      throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not confirm these payment details. Check the payment status before sending funds.", 409);
+    }
+
+    const providerId = String(current.providerPaymentId);
+    const response = await fetch(nowPaymentsUrl(`/payment/${encodeURIComponent(providerId)}/update-merchant-estimate`), {
+      method: "POST",
+      headers: nowPaymentsHeaders(),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+    const estimate = (await response.json().catch(() => ({}))) as NowPaymentsPayment & { id?: string | number };
+    const renewedQuote = readRenewedQuote(estimate, new Date());
+    if (!response.ok || String(estimate.id) !== providerId || !renewedQuote) {
+      throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not refresh this quote. Check the payment status and try again.", 502);
+    }
+
+    const previousAmounts = previousQuoteAmounts(current.raw);
+    if (current.payAmount) previousAmounts.push(current.payAmount);
+    const [updated] = await tx.update(schema.payments).set({
+      ...renewedQuote,
+      raw: { ...(current.raw as NowPaymentsPayment), previousQuoteAmounts: previousAmounts },
+      updatedAt: new Date(),
+    }).where(eq(schema.payments.id, current.id)).returning();
+    return paymentDto(updated);
+  });
 }

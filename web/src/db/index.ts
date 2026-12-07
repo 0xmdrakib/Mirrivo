@@ -6,9 +6,9 @@ import * as schema from "./schema";
 
 neonConfig.webSocketConstructor = ws;
 
-const globalForDb = globalThis as unknown as { chromeMirrorPool?: Pool };
-const pool = globalForDb.chromeMirrorPool ?? new Pool({ connectionString: env.DATABASE_URL });
-if (process.env.NODE_ENV !== "production") globalForDb.chromeMirrorPool = pool;
+const globalForDb = globalThis as unknown as { mirrivoPool?: Pool };
+const pool = globalForDb.mirrivoPool ?? new Pool({ connectionString: env.DATABASE_URL });
+if (process.env.NODE_ENV !== "production") globalForDb.mirrivoPool = pool;
 
 export const db = drizzle(pool, { schema });
 export { schema };

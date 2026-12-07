@@ -1,7 +1,8 @@
 'use strict';
 
-const DEFAULT_LICENSE_API_URL =
-  'https://chromemirror.rakibhq.xyz/api/v1/license';
+const OFFICIAL_SITE = 'https://chromemirror.rakibhq.xyz';
+const DEFAULT_LICENSE_API_URL = `${OFFICIAL_SITE}/api/v1/license`;
+const LICENSE_PURCHASE_URL = `${OFFICIAL_SITE}/#pricing`;
 
 function selectLicenseApiUrl({
   isPackaged = false,
@@ -18,5 +19,6 @@ function selectLicenseApiUrl({
 
 module.exports = {
   DEFAULT_LICENSE_API_URL,
+  LICENSE_PURCHASE_URL,
   selectLicenseApiUrl,
 };

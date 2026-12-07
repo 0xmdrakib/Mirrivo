@@ -145,7 +145,7 @@ async function main() {
   const chrome = findChrome();
   assert.ok(chrome, 'Google Chrome is required for the real-browser mirror test');
 
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-nav-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-nav-'));
   const loaded = loadMirrorEngine(root, packagedAsarPath());
   const { MirrorEngine } = loaded;
   const leaderDir = path.join(root, 'leader');

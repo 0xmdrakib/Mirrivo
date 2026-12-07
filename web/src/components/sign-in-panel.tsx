@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { LoaderCircle, LogIn } from "lucide-react";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -28,13 +29,13 @@ export function SignInPanel({ googleConfigured }: { googleConfigured: boolean })
     <main className="sign-in-page">
       <section className="sign-in-panel">
         <ThemeToggle className="sign-in-theme-toggle" />
-        <div className="sign-in-brand">
-          <Image src="/brand-icon.png" alt="Chrome Mirror" width={46} height={46} priority />
+        <Link className="sign-in-brand" href="/" aria-label="Mirrivo home">
+          <Image src="/brand-icon.png" alt="Mirrivo" width={46} height={46} priority />
           <span>
-            <strong>Chrome Mirror</strong>
+            <strong>Mirrivo</strong>
             <small>Hosted access console</small>
           </span>
-        </div>
+        </Link>
         <div className="sign-in-copy">
           <span className="eyebrow">Secure account access</span>
           <h1>Sign in to your console</h1>
@@ -58,13 +59,13 @@ export function SignInPanel({ googleConfigured }: { googleConfigured: boolean })
           <span>Up to 25 Chrome profiles</span>
         </footer>
       </section>
-      <aside className="sign-in-aside" aria-label="Chrome Mirror product preview">
+      <aside className="sign-in-aside" aria-label="Mirrivo product preview">
         <div className="preview-window">
           <div className="preview-titlebar">
             <span />
             <span />
             <span />
-            <strong>Chrome Mirror</strong>
+            <strong>Mirrivo</strong>
           </div>
           <div className="preview-body">
             <nav>

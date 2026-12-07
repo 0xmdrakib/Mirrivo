@@ -36,7 +36,7 @@ function startPage(role, name) {
     : `Profile: ${safeName} · this field should match the Leader.`;
   return (
     'data:text/html,' +
-    encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>Chrome Mirror</title>
+    encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>Mirrivo</title>
 <style>*{box-sizing:border-box}html,body{margin:0;height:100%}
 body{display:grid;place-items:center;background:radial-gradient(circle at 20% 10%,#e5f2ff 0,transparent 38%),linear-gradient(145deg,#f7faff,#edf3fa);font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:#142033;padding:24px}
 .card{max-width:620px;width:100%;background:rgba(255,255,255,.94);border:1px solid #dce4ef;border-radius:22px;padding:42px;box-shadow:0 18px 50px rgba(18,45,78,.14);text-align:center}

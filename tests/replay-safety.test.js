@@ -23,7 +23,7 @@ function findChrome() {
 async function withChrome(run) {
   const executablePath = findChrome();
   assert.ok(executablePath, 'Google Chrome is required for capture/replay safety tests');
-  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-replay-safety-'));
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-replay-safety-'));
   const context = await chromium.launchPersistentContext(profileDir, {
     executablePath,
     headless: true,

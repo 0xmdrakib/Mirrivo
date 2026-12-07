@@ -1,4 +1,4 @@
-/* Chrome Mirror desktop system derived from the local DESIGN.md reference. */
+/* Mirrivo desktop system derived from the local DESIGN.md reference. */
 
 :root {
   color-scheme: light dark;
@@ -752,4 +752,12 @@ select {
   .auth-lockup {
     margin-bottom: 32px;
   }
+}
+
+@media (max-width: 520px) {
+  .auth-wrap { padding: 16px; }
+  .auth-card { padding: 22px 18px; }
+  .auth-lockup { margin-bottom: 26px; }
+  .auth-card h1 { font-size: clamp(24px, 7vw, 32px); }
+  .key-input { padding-inline: 10px; }
 }

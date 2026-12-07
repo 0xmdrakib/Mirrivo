@@ -19,9 +19,9 @@ const verificationEnv = {
   NOWPAYMENTS_IPN_SECRET: 'test-nowpayments-secret',
   NOWPAYMENTS_API_URL: 'https://api-sandbox.nowpayments.io/v1',
   NEXT_PUBLIC_APP_URL: 'http://localhost:3000',
-  NEXT_PUBLIC_GITHUB_REPO: 'https://github.com/0xmdrakib/ChromeMirror',
+  NEXT_PUBLIC_GITHUB_REPO: 'https://github.com/0xmdrakib/Mirrivo',
   NEXT_PUBLIC_DOWNLOAD_URL:
-    'https://github.com/0xmdrakib/ChromeMirror/releases/latest',
+    'https://github.com/0xmdrakib/Mirrivo/releases/latest',
 };
 
 const env = { ...process.env };

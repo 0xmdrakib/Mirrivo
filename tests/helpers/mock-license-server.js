@@ -9,7 +9,7 @@ function send(response, status, body) {
 
 function activeLicense() {
   return {
-    token: 'chrome-mirror-local-test-token',
+    token: 'mirrivo-local-test-token',
     valid: true,
     license: {
       plan: 'lifetime',

@@ -1,4 +1,4 @@
-/* Chrome Mirror interface system derived from the local DESIGN.md reference. */
+/* Mirrivo interface system derived from the local DESIGN.md reference. */
 
 :root {
   --bg: #f7f7f4;
@@ -623,6 +623,11 @@ select:focus-visible {
   font-weight: 600;
 }
 
+.metric-strip strong, .device-main small, .plan-row small, .license-key-field code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .metric-icon,
 .metric-icon.green,
 .metric-icon.blue,
@@ -826,21 +831,17 @@ select:focus-visible {
   font-size: 12px;
 }
 
-.checkout-backdrop {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+.checkout-dialog::backdrop {
   background: rgba(23, 32, 42, 0.5);
   backdrop-filter: blur(3px);
 }
 
 .checkout-dialog {
-  width: min(680px, 100%);
+  width: min(680px, calc(100% - 48px));
   max-height: min(760px, calc(100svh - 48px));
+  margin: auto;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 26px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -904,7 +905,7 @@ select:focus-visible {
 }
 
 .currency-option strong { font-size: 13px; }
-.currency-option small { margin-top: 3px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.currency-option small { margin-top: 3px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .currency-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--surface); color: var(--accent); }
 .currency-option i { width: 13px; height: 13px; border: 1px solid var(--line-strong); border-radius: 50%; }
 .currency-option.selected i { border: 4px solid var(--accent); }
@@ -929,12 +930,14 @@ select:focus-visible {
 .payment-fields { display: grid; gap: 12px; }
 .payment-field > small { display: block; margin-bottom: 5px; color: var(--muted); font-size: 11px; }
 .payment-field > div { min-height: 46px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 6px 4px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
-.payment-field code { overflow: hidden; color: var(--text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.payment-field .icon-button { width: 34px; height: 34px; }
+.payment-field code { color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
+.payment-field .icon-button, .checkout-dialog-header .icon-button { width: 44px; height: 44px; }
 .checkout-warning { margin: 2px 0 0; color: var(--amber); font-size: 11px; line-height: 1.5; }
-.checkout-status-line { min-height: 52px; margin-top: 20px; padding-top: 16px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-.checkout-status-line time { margin-left: auto; font-size: 11px; }
-.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.checkout-status-line { min-height: 52px; margin: 16px 0; padding-top: 13px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.checkout-status-line time { margin-left: auto; font-size: 12px; }
+.checkout-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.checkout-actions .button, .payment-open { min-height: 44px; }
+.status-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
 .status-dot.live { animation: pulse 1.5s infinite; }
 .status-dot.done { background: var(--green); }
 .status-dot.bad { background: var(--red); }
@@ -1434,11 +1437,11 @@ select:focus-visible {
     grid-template-columns: minmax(0, 1fr) 90px;
   }
 
-  .checkout-backdrop { align-items: end; padding: 0; }
-  .checkout-dialog { max-height: 94svh; padding: 20px 16px 24px; border-radius: 12px 12px 0 0; }
+  .checkout-dialog { width: 100%; max-width: none; max-height: 94svh; margin: auto 0 0; padding: 20px 16px 24px; border-radius: 12px 12px 0 0; }
   .currency-grid { grid-template-columns: 1fr; }
   .checkout-payment-grid { grid-template-columns: 1fr; }
-  .qr-panel { min-height: 236px; }
+  .qr-panel { min-height: 190px; padding: 12px; }
+  .qr-panel img { width: 152px; height: 152px; }
   .checkout-summary { gap: 12px; flex-wrap: wrap; }
   .checkout-summary .status-chip { margin-left: 0; }
   .checkout-status-line { align-items: flex-start; flex-wrap: wrap; }

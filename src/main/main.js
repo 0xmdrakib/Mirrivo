@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, screen, session } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { ProfileStore } = require('./profiles');
@@ -10,6 +10,7 @@ const { stopLicenseForShutdown } = require('./license-lifecycle');
 const { licensePageForState, shouldNavigateAfterRetry } = require('./license-routing');
 const { createWindowPlan } = require('./window-layout');
 const { DiagnosticsLog } = require('./diagnostics');
+const { LICENSE_PURCHASE_URL } = require('./license-endpoint');
 
 let win = null;
 let store = null;
@@ -21,6 +22,9 @@ let diagnostics = null;
 // Keep manual development and UI verification isolated from installed data.
 if (!app.isPackaged && process.env.CM_USER_DATA_DIR) {
   app.setPath('userData', path.resolve(process.env.CM_USER_DATA_DIR));
+} else if (app.isPackaged) {
+  const legacyPath = path.join(app.getPath('appData'), 'Chrome Mirror');
+  if (fs.existsSync(legacyPath)) app.setPath('userData', legacyPath);
 }
 
 // ---------------------------------------------------------------------------
@@ -58,7 +62,7 @@ function createWindow(initialPage = 'index.html') {
     height: 740,
     minWidth: 920,
     minHeight: 620,
-    title: 'Chrome Mirror',
+    title: 'Mirrivo',
     backgroundColor: '#0e1116',
     show: false,
     icon: path.join(__dirname, '..', '..', 'build', 'icon.ico'),
@@ -177,7 +181,7 @@ function scheduleLicenseState(result, delayMs = 300) {
 
 app.whenReady().then(async () => {
   diagnostics = new DiagnosticsLog(app.getPath('userData'));
-  diagnostics.write('info', 'Chrome Mirror started', { appVersion: app.getVersion(), packaged: app.isPackaged });
+  diagnostics.write('info', 'Mirrivo started', { appVersion: app.getVersion(), packaged: app.isPackaged });
   store = new ProfileStore(app.getPath('userData'));
   engine = new MirrorEngine({
     onStatus: (s) => {
@@ -297,6 +301,8 @@ ipcMain.handle('session:layout', (_e, layout) => {
 /* --------------------------- License IPC --------------------------------- */
 
 // Boot probe: renderer asks "what state are we in?" to pick its screen.
+ipcMain.handle('license:open-purchase', () => shell.openExternal(LICENSE_PURCHASE_URL));
+
 ipcMain.handle('license:check', () => {
   return {
     state: license.getState(),

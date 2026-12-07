@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   setWindowLayout: (layout) => ipcRenderer.invoke('session:layout', layout),
 
   // license
+  openLicensePurchase: () => ipcRenderer.invoke('license:open-purchase'),
   checkLicense: () => ipcRenderer.invoke('license:check'),
   activateLicense: (key) => ipcRenderer.invoke('license:activate', key),
   licenseStatus: () => ipcRenderer.invoke('license:status'),

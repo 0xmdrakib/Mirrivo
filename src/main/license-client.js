@@ -255,7 +255,7 @@ class LicenseClient extends EventEmitter {
         this._setState(STATE.NEEDS_ACTIVATION, 'STORAGE');
         return {
           ok: false,
-          error: 'Chrome Mirror could not save activation securely on this computer.',
+          error: 'Mirrivo could not save activation securely on this computer.',
           code: 'STORAGE',
         };
       }

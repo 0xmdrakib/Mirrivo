@@ -7,7 +7,7 @@ import { env } from "@/lib/env";
 const googleConfigured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
 export const auth = betterAuth({
-  appName: "Chrome Mirror",
+  appName: "Mirrivo",
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {

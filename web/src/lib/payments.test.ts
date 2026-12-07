@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   canReconcilePayment,
+  canRefreshPaymentQuote,
   paymentAmountMatches,
   paymentCurrencyMatches,
+  paymentExpiry,
   paymentReceivedAmountCovers,
   shouldApplyPaymentGrant,
   stablecoinOptions,
@@ -23,8 +25,30 @@ describe("payment grant rules", () => {
   it("allows an ungranted finished payment to recover through reconciliation", () => {
     expect(canReconcilePayment("finished", null)).toBe(true);
     expect(canReconcilePayment("finished", new Date())).toBe(false);
-    expect(canReconcilePayment("expired", null)).toBe(false);
+    expect(canReconcilePayment("expired", null)).toBe(true);
+    expect(canReconcilePayment("partially_paid", null)).toBe(true);
+    expect(canReconcilePayment("refunded", null)).toBe(false);
     expect(canReconcilePayment("waiting", null)).toBe(true);
+  });
+
+  it("honors the provider's quoted validity and uses fixed-rate limits for missing dates", () => {
+    const created = new Date("2026-07-20T12:00:00Z");
+    const expiry = "2026-07-20T12:20:00Z";
+    expect(paymentExpiry({ expiration_estimate_date: expiry }).getTime()).toBe(Date.parse(expiry));
+    expect(paymentExpiry({ expiration_estimate_date: "invalid", valid_until: expiry }).getTime()).toBe(Date.parse(expiry));
+    expect(paymentExpiry({ created_at: "invalid", pay_currency: "usdtbsc" }, created.getTime()).toISOString()).toBe("2026-07-20T12:05:00.000Z");
+    expect(paymentExpiry({ created_at: created.toISOString(), pay_currency: "usdttrc20" }).toISOString()).toBe("2026-07-20T12:10:00.000Z");
+  });
+
+  it("only refreshes an expired quote on the same open payable order", () => {
+    const now = new Date("2026-07-20T12:20:00Z");
+    const row = { status: "waiting", payAddress: "payment-address", providerPaymentId: "123", paymentExpiresAt: now };
+    expect(canRefreshPaymentQuote(row, now)).toBe(true);
+    expect(canRefreshPaymentQuote({ ...row, paymentExpiresAt: null }, now)).toBe(true);
+    expect(canRefreshPaymentQuote({ ...row, paymentExpiresAt: new Date(now.getTime() + 1) }, now)).toBe(false);
+    expect(canRefreshPaymentQuote({ ...row, status: "expired" }, now)).toBe(false);
+    expect(canRefreshPaymentQuote({ ...row, status: "confirming" }, now)).toBe(false);
+    expect(canRefreshPaymentQuote({ ...row, payAddress: null }, now)).toBe(false);
   });
 
   it("rejects a mismatched currency or order amount", () => {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Activate Chrome Mirror</title>
+  <title>Activate Mirrivo</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="auth.css" />
@@ -14,14 +14,14 @@
     <div class="auth-card">
       <div class="auth-lockup">
         <span class="auth-brand">
-          <img src="icon.png" alt="Chrome Mirror" />
+          <img src="icon.png" alt="Mirrivo" />
         </span>
         <span>
-          <strong>Chrome Mirror</strong>
+          <strong>Mirrivo</strong>
           <small>Official desktop</small>
         </span>
       </div>
-      <h1>Activate Chrome Mirror</h1>
+      <h1>Activate Mirrivo</h1>
       <p class="sub">Enter the license key you received to activate this device.</p>
 
       <form id="activateForm" autocomplete="off">
@@ -40,7 +40,12 @@
         <button class="auth-btn" id="activateBtn" type="submit">Activate</button>
       </form>
 
-      <div id="errorBox" class="auth-error" hidden></div>
+      <div id="errorBox" class="auth-error" role="alert" hidden></div>
+
+      <div class="auth-purchase">
+        <span>Need a license key?</span>
+        <button class="auth-purchase-btn" id="purchaseBtn" type="button">Get a license</button>
+      </div>
 
       <p class="auth-foot">
         One computer can hold the license at a time. Release it from the web

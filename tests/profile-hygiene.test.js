@@ -11,7 +11,7 @@ const {
 } = require('../src/main/profile-hygiene');
 
 test('backs up and clears Chrome session restore files without touching other profile data', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-hygiene-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-hygiene-'));
   try {
     const profileDir = path.join(root, 'profiles', 'follower');
     const sessionsDir = path.join(profileDir, 'Default', 'Sessions');
@@ -41,7 +41,7 @@ test('backs up and clears Chrome session restore files without touching other pr
 });
 
 test('full profile reset moves browser data aside and recreates the same profile directory', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-reset-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-reset-'));
   try {
     const profileDir = path.join(root, 'profiles', 'follower');
     fs.mkdirSync(path.join(profileDir, 'Default'), { recursive: true });

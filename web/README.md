@@ -1,6 +1,6 @@
-# Chrome Mirror Web
+# Mirrivo Web
 
-This Next.js application provides the hosted Chrome Mirror customer portal,
+This Next.js application provides the public Mirrivo site and customer portal,
 admin dashboard, Better Auth Google login, Neon-backed licensing API, redemption
 codes, and NOWPayments checkout.
 
@@ -8,6 +8,11 @@ Vercel should import the repository with `web/` selected as the project root.
 NOWPayments payments use this deployment's
 `/api/payments/nowpayments/ipn` endpoint directly.
 The production function region is configured as `iad1` in `vercel.json`.
+
+The public homepage is at `/`. Purchases and existing payment records are in
+`/dashboard`. A fixed-rate quote can be refreshed on the existing payment while
+NOWPayments still accepts deposits for that payment. A closed payment can still
+be checked for a transfer from its history record.
 
 ## Local setup
 

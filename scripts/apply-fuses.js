@@ -26,7 +26,7 @@ const fs = require('fs');
 const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses');
 
 const root = path.join(__dirname, '..');
-const electronExe = path.join(root, 'dist', 'win-unpacked', 'Chrome Mirror.exe');
+const electronExe = path.join(root, 'dist', 'win-unpacked', 'Mirrivo.exe');
 
 if (!fs.existsSync(electronExe)) {
   console.warn(`apply-fuses: ${electronExe} not found — nothing to do.`);
@@ -48,7 +48,7 @@ flipFuses(electronExe, {
     [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
   },
 })
-  .then(() => console.log('apply-fuses: fuses applied to Chrome Mirror.exe ✓'))
+  .then(() => console.log('apply-fuses: fuses applied to Mirrivo.exe ✓'))
   .catch((e) => {
     console.error('apply-fuses: failed —', e.message);
     process.exit(1);

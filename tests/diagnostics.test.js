@@ -8,7 +8,7 @@ const test = require('node:test');
 const { DiagnosticsLog } = require('../src/main/diagnostics');
 
 test('persistent diagnostics omit secrets and deduplicate identical status', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-diagnostics-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-diagnostics-'));
   try {
     const log = new DiagnosticsLog(root);
     log.write('info', 'started', { token: 'secret-token', safe: 'value' });
@@ -27,7 +27,7 @@ test('persistent diagnostics omit secrets and deduplicate identical status', () 
 });
 
 test('diagnostics batch hot-path writes until an explicit flush', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-mirror-diagnostics-batch-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-diagnostics-batch-'));
   try {
     const log = new DiagnosticsLog(root);
     for (let index = 0; index < 100; index++) log.write('event', `event ${index}`);

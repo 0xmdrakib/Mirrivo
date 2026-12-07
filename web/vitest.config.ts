@@ -9,8 +9,8 @@ process.env.LICENSE_KEY_ENCRYPTION_KEY ||= Buffer.alloc(32, 7).toString("base64"
 process.env.REDEEM_CODE_PEPPER ||= "test-redeem-code-pepper-32-characters";
 process.env.NOWPAYMENTS_IPN_SECRET ||= "test-nowpayments-secret";
 process.env.NEXT_PUBLIC_APP_URL ||= "http://localhost:3000";
-process.env.NEXT_PUBLIC_GITHUB_REPO ||= "https://github.com/0xmdrakib/ChromeMirror";
-process.env.NEXT_PUBLIC_DOWNLOAD_URL ||= "https://github.com/0xmdrakib/ChromeMirror/releases/latest";
+process.env.NEXT_PUBLIC_GITHUB_REPO ||= "https://github.com/0xmdrakib/Mirrivo";
+process.env.NEXT_PUBLIC_DOWNLOAD_URL ||= "https://github.com/0xmdrakib/Mirrivo/releases/latest";
 
 export default defineConfig({
   resolve: {

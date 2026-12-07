@@ -3,7 +3,7 @@
 (function exposeLicenseKeyHelpers(root, factory) {
   const helpers = factory();
   if (typeof module === 'object' && module.exports) module.exports = helpers;
-  if (root) root.ChromeMirrorLicenseKey = helpers;
+  if (root) root.MirrivoLicenseKey = helpers;
 })(typeof globalThis === 'undefined' ? this : globalThis, function createLicenseKeyHelpers() {
   const PREFIX = 'CMIR';
   const BODY_LENGTH = 16;

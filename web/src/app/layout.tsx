@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { brandName, siteDescription } from "@/lib/site";
 import "./globals.css";
 import "./design-system.css";
 
@@ -27,38 +28,35 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_APP_URL ?? "https://chromemirror.rakibhq.xyz",
   ),
   title: {
-    default: "Chrome Mirror",
-    template: "%s | Chrome Mirror",
+    default: brandName,
+    template: `%s | ${brandName}`,
   },
-  description:
-    "Mirror actions from one leader Chrome profile to up to 24 follower profiles.",
+  description: siteDescription,
   icons: {
     icon: { url: "/brand-icon.png", type: "image/png", sizes: "256x256" },
     shortcut: "/brand-icon.png",
-    apple: "/brand-icon.png",
+    apple: { url: "/apple-icon.png", type: "image/png", sizes: "180x180" },
   },
   openGraph: {
     type: "website",
     url: "/",
-    siteName: "Chrome Mirror",
-    title: "Chrome Mirror",
-    description:
-      "Mirror actions from one leader Chrome profile to up to 24 follower profiles.",
+    siteName: brandName,
+    title: brandName,
+    description: siteDescription,
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Chrome Mirror — mirror what you do in one Chrome profile",
+        alt: "Mirrivo — mirror what you do in one Chrome profile",
         type: "image/png",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Chrome Mirror",
-    description:
-      "Mirror actions from one leader Chrome profile to up to 24 follower profiles.",
+    title: brandName,
+    description: siteDescription,
     images: ["/og-image.png"],
   },
 };
