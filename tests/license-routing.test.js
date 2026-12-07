@@ -10,10 +10,12 @@ const {
 } = require('../src/main/license-routing');
 const {
   DEFAULT_LICENSE_API_URL,
+  LICENSE_PURCHASE_URL,
   selectLicenseApiUrl,
 } = require('../src/main/license-endpoint');
 
-const OFFICIAL_ENDPOINT = 'https://chromemirror.rakibhq.xyz/api/v1/license';
+const OFFICIAL_ENDPOINT = 'https://mirrivo.rakibhq.xyz/api/v1/license';
+const LEGACY_ENDPOINT = 'https://chromemirror.rakibhq.xyz/api/v1/license';
 
 test('maps every license state to the correct renderer page', () => {
   assert.equal(licensePageForState('active'), 'index.html');
@@ -31,12 +33,19 @@ test('retry only navigates after active or activation-required states', () => {
 
 test('source and compiler both fall back to the official license endpoint', () => {
   assert.equal(DEFAULT_LICENSE_API_URL, OFFICIAL_ENDPOINT);
+  assert.equal(LICENSE_PURCHASE_URL, 'https://mirrivo.rakibhq.xyz/#pricing');
 
   const compiler = fs.readFileSync(
     path.join(__dirname, '..', 'scripts', 'compile.js'),
     'utf8'
   );
-  assert.equal(compiler.includes(OFFICIAL_ENDPOINT), true);
+  assert.match(compiler, /selectLicenseApiUrl\(\{\s*isPackaged: true,/);
+});
+
+test('moves legacy build settings to Mirrivo and respects custom licensing hosts', () => {
+  assert.equal(selectLicenseApiUrl({ isPackaged: true, configuredUrl: `${LEGACY_ENDPOINT}/` }), OFFICIAL_ENDPOINT);
+  assert.equal(selectLicenseApiUrl({ isPackaged: true, configuredUrl: 'https://licenses.example.org/api/v1/license/' }),
+    'https://licenses.example.org/api/v1/license');
 });
 
 test('development can override the compiled license endpoint', () => {

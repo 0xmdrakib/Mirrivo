@@ -30,8 +30,11 @@ OAuth uses this callback URL:
 http://localhost:3000/api/auth/callback/google
 ```
 
-Use the deployed application origin instead of `http://localhost:3000` for the
-production callback.
+The production origin is `https://mirrivo.rakibhq.xyz`. Configure it as
+`BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL`, and register
+`https://mirrivo.rakibhq.xyz/api/auth/callback/google` as the production Google
+OAuth callback. The hosted Windows release uses
+`https://mirrivo.rakibhq.xyz/api/v1/license`.
 
 ## Commands
 

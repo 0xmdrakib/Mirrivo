@@ -1,6 +1,6 @@
 {
   "name": "mirrivo",
-  "version": "2.0.17",
+  "version": "2.0.18",
   "description": "Mirror one Chrome profile to up to 24 follower profiles with an optional hosted licensing service.",
   "main": "src/main/main.js",
   "author": "Md. Rakib",

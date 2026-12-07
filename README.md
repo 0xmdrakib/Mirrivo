@@ -2,7 +2,7 @@
 
 Mirrivo is a Windows desktop application that mirrors actions from one leader Chrome profile to up to 24 follower profiles.
 
-Website: [chromemirror.rakibhq.xyz](https://chromemirror.rakibhq.xyz/)
+Website: [mirrivo.rakibhq.xyz](https://mirrivo.rakibhq.xyz/)
 
 Download: [Latest GitHub release](https://github.com/0xmdrakib/Mirrivo/releases/latest)
 
@@ -29,7 +29,7 @@ Download: [Latest GitHub release](https://github.com/0xmdrakib/Mirrivo/releases/
 
 Download the Windows installer from the [Releases page](https://github.com/0xmdrakib/Mirrivo/releases). The release also includes a ZIP containing only the installer EXE.
 
-Purchase and manage your licence from the [Mirrivo website](https://chromemirror.rakibhq.xyz/).
+Purchase and manage your licence from the [Mirrivo website](https://mirrivo.rakibhq.xyz/).
 
 ## Responsible use
 

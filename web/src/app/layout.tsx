@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { brandIcon, brandName, siteDescription } from "@/lib/site";
+import { brandIcon, brandName, currentSiteUrl, officialSiteUrl, siteDescription } from "@/lib/site";
 import "./globals.css";
 import "./design-system.css";
 
@@ -24,9 +24,7 @@ const codeFont = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL ?? "https://chromemirror.rakibhq.xyz",
-  ),
+  metadataBase: new URL(currentSiteUrl(process.env.NEXT_PUBLIC_APP_URL ?? officialSiteUrl)),
   title: {
     default: brandName,
     template: `%s | ${brandName}`,

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ArrowDown, ArrowRight, Download, LayoutGrid, Layers3, Monitor, Pause, Plus } from "lucide-react";
 import Link from "next/link";
 import { LandingHeader } from "@/components/landing-header";
@@ -6,6 +7,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { env } from "@/lib/env";
 import { planPrices } from "@/lib/site";
 import "./landing.css";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function Home() {
   return (

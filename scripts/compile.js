@@ -18,6 +18,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { selectLicenseApiUrl } = require('../src/main/license-endpoint');
 
 const root = path.join(__dirname, '..');
 const OUT = path.join(root, 'build-app');
@@ -181,9 +182,10 @@ function obfuscateSource(code, filePath) {
   }
 
   // --- 5. Write a hardened package.json for the build ------------------------
-  const licenseApiUrl = String(
-    process.env.LICENSE_API_URL || 'https://chromemirror.rakibhq.xyz/api/v1/license'
-  ).replace(/\/$/, '');
+  const licenseApiUrl = selectLicenseApiUrl({
+    isPackaged: true,
+    configuredUrl: process.env.LICENSE_API_URL,
+  });
   fs.writeFileSync(
     path.join(outMainDir, 'runtime-config.json'),
     JSON.stringify({ licenseApiUrl }, null, 2)

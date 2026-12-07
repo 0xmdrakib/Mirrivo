@@ -46,7 +46,7 @@ async function verifyPasteAndDashboard(server, userDataDir) {
     await page.getByRole('button', { name: 'Get a license' }).click();
     assert.equal(
       await app.evaluate(() => globalThis.lastPurchaseUrl),
-      'https://chromemirror.rakibhq.xyz/#pricing'
+      'https://mirrivo.rakibhq.xyz/#pricing'
     );
     assert.equal(await page.title(), 'Activate Mirrivo');
 
