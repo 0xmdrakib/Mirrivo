@@ -601,11 +601,19 @@ export async function refreshPaymentQuote(userId: string, paymentId: string) {
     const estimate = (await response.json().catch(() => ({}))) as NowPaymentsPayment & { id?: string | number };
     const renewedQuote = readRenewedQuote(estimate, new Date(), usesRegularRate(current.raw));
     const needsReopen = current.status === "expired" || providerClosed;
-    if (!response.ok || String(estimate.id) !== providerId || !renewedQuote || !quoteDestinationMatches(estimate, current)) {
-      const message = needsReopen
-        ? "NOWPayments could not refresh this expired payment. Use Check status if you already sent funds."
-        : "The provider could not refresh this quote. Check the payment status and try again.";
-      throw new ApiError("QUOTE_UNAVAILABLE", message, 502);
+    const sameReference = String(estimate.id ?? estimate.payment_id) === providerId;
+    const sameDestination = quoteDestinationMatches(estimate, current);
+    if (!response.ok || !sameReference || !renewedQuote || !sameDestination) {
+      if (needsReopen) {
+        console.warn("NOWPayments expired quote unavailable", {
+          providerStatus: response.status,
+          sameReference,
+          sameDestination,
+          validQuote: Boolean(renewedQuote),
+        });
+        throw new ApiError("QUOTE_UNAVAILABLE", "NOWPayments could not refresh this expired payment. Use Check status if you already sent funds.", 409);
+      }
+      throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not refresh this quote. Check the payment status and try again.", 502);
     }
 
     let providerPayment = current.raw as NowPaymentsPayment | null;
