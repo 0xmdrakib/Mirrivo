@@ -15,7 +15,7 @@ export function ProductPreview() {
   const [action, setAction] = useState<(typeof demoActions)[number]>(demoActions[0]);
 
   return (
-    <section className="landing-preview" id="preview" aria-labelledby="mirror-preview-title">
+    <section className="landing-preview" id="preview" aria-labelledby="mirror-preview-title" tabIndex={-1}>
       <header className="landing-preview-bar">
         <h2 id="mirror-preview-title">Interactive preview</h2>
         <span><Radio size={15} aria-hidden="true" /> Mirroring</span>

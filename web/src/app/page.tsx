@@ -1,33 +1,19 @@
 import { ArrowDown, ArrowRight, Download, LayoutGrid, Layers3, Monitor, Pause, Plus } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
+import { LandingHeader } from "@/components/landing-header";
 import { ProductPreview } from "@/components/product-preview";
 import { SiteFooter } from "@/components/site-footer";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { env } from "@/lib/env";
-import { brandIcon, brandName, planPrices } from "@/lib/site";
+import { planPrices } from "@/lib/site";
 import "./landing.css";
 
 export default function Home() {
   return (
     <div className="landing">
       <a href="#main" className="landing-skip">Skip to content</a>
-      <header className="landing-header">
-        <div className="landing-container landing-nav">
-          <Link href="/" className="landing-brand"><Image src={brandIcon} width={36} height={36} alt="" priority />{brandName}</Link>
-          <nav aria-label="Primary navigation">
-            <a href="#preview">Preview</a>
-            <a href="#workflow">How it works</a>
-            <a href="#pricing">Pricing</a>
-          </nav>
-          <div className="landing-account">
-            <ThemeToggle />
-            <Link href="/dashboard" className="landing-button landing-secondary">Dashboard <ArrowRight size={16} aria-hidden="true" /></Link>
-          </div>
-        </div>
-      </header>
+      <LandingHeader />
 
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <div className="landing-hero-band">
           <section className="landing-container landing-hero" aria-labelledby="landing-title">
             <div className="landing-intro">
@@ -44,7 +30,7 @@ export default function Home() {
           </section>
         </div>
 
-        <section className="landing-container landing-section" id="workflow" aria-labelledby="workflow-title">
+        <section className="landing-container landing-section" id="workflow" aria-labelledby="workflow-title" tabIndex={-1}>
           <p className="landing-label">How it works</p>
           <h2 id="workflow-title">Set up once. Stay in control.</h2>
           <div className="landing-feature-grid">
@@ -91,7 +77,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="landing-container landing-section landing-pricing" id="pricing" aria-labelledby="pricing-title">
+        <section className="landing-container landing-section landing-pricing" id="pricing" aria-labelledby="pricing-title" tabIndex={-1}>
           <div>
             <p className="landing-label">Pricing</p>
             <h2 id="pricing-title">Get a license</h2>
