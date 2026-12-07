@@ -495,13 +495,14 @@ export function PortalClient({
 
       {checkoutState ? (
         <dialog ref={dialog} className="checkout-dialog" aria-labelledby="checkout-title" onCancel={(event) => { event.preventDefault(); closeCheckout(); }}>
-            <header className="checkout-dialog-header">
-              <div>
-                <span className="eyebrow">Secure crypto checkout</span>
-                <h2 id="checkout-title">{checkoutState.payment ? "Payment details" : "Choose a network"}</h2>
-              </div>
-              <button className="icon-button" onClick={closeCheckout} title="Close checkout"><X size={18} /></button>
-            </header>
+          <header className="checkout-dialog-header">
+            <div>
+              <span className="eyebrow">Secure crypto checkout</span>
+              <h2 id="checkout-title">{checkoutState.payment ? "Payment details" : "Choose a network"}</h2>
+            </div>
+            <button className="icon-button" onClick={closeCheckout} title="Close checkout"><X size={18} /></button>
+          </header>
+          <div className="checkout-dialog-body" key={checkoutState.payment?.id ?? "networks"}>
             {!checkoutState.payment ? (
               <>
                 <p className="checkout-lead">Select the network you will use. Only USDT and USDC networks enabled for this merchant account appear here.</p>
@@ -535,6 +536,7 @@ export function PortalClient({
               />
             )}
             {checkoutError ? <p className="inline-alert error" role="alert">{checkoutError}</p> : null}
+          </div>
         </dialog>
       ) : null}
     </div>

@@ -20,6 +20,19 @@ const TERMINAL_STATUSES = new Set([
 const RECOVERABLE_STATUSES = new Set(["expired", "partially_paid"]);
 const TRANSFER_STATUSES = new Set(["confirming", "confirmed", "sending", "spending", "partially_paid"]);
 const POLL_INTERVAL_MS = 5_000;
+const PREFERRED_NETWORKS = [
+  ["base"],
+  ["bsc", "bep20", "bnbsmartchain", "bnbsmartchainbep20", "binancesmartchain"],
+  ["eth", "erc20", "ethereum", "ethereumerc20"],
+  ["sol", "solana"],
+  ["matic", "polygon"],
+  ["arb", "arbitrum"],
+  ["op", "optimism"],
+  ["trx", "trc20", "tron", "trontrc20"],
+];
+const networkRanks = new Map(PREFERRED_NETWORKS.flatMap((aliases, rank) =>
+  aliases.map((alias) => [alias, rank] as const),
+));
 
 type NowPaymentsCurrencyResponse = {
   currencies?: unknown[];
@@ -158,6 +171,12 @@ function currencyNetwork(value: unknown, code: string) {
   return known[suffix] || (suffix ? suffix.toUpperCase() : "Native network");
 }
 
+function networkRank(option: StablecoinOption) {
+  const suffix = option.code.slice(option.asset.length);
+  const network = option.network.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return networkRanks.get(suffix) ?? networkRanks.get(network) ?? PREFERRED_NETWORKS.length;
+}
+
 export function stablecoinOptions(values: unknown[]) {
   const options = values.flatMap<StablecoinOption>((value) => {
     const code = currencyCode(value);
@@ -168,7 +187,9 @@ export function stablecoinOptions(values: unknown[]) {
     return [{ code, asset, network, label: `${asset} - ${network}` }];
   });
   return Array.from(new Map(options.map((option) => [option.code, option])).values()).sort(
-    (left, right) => left.asset.localeCompare(right.asset) || left.network.localeCompare(right.network),
+    (left, right) => networkRank(left) - networkRank(right)
+      || left.asset.localeCompare(right.asset)
+      || left.network.localeCompare(right.network),
   );
 }
 

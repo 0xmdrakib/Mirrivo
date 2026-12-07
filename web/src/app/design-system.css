@@ -837,25 +837,42 @@ select:focus-visible {
 }
 
 .checkout-dialog {
+  --checkout-padding: 26px;
   width: min(680px, calc(100% - 48px));
   max-height: min(760px, calc(100svh - 48px));
   margin: auto;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 26px;
+  overflow: hidden;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
   color: var(--text);
 }
 
+.checkout-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 .checkout-dialog-header {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  margin: 26px var(--checkout-padding) 0;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--line);
+}
+
+.checkout-dialog-body {
+  min-height: 0;
+  margin: 0 8px 8px 0;
+  padding: 0 calc(var(--checkout-padding) - 8px) calc(var(--checkout-padding) - 8px) var(--checkout-padding);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
 }
 
 .checkout-dialog-header h2 {
@@ -1437,7 +1454,8 @@ select:focus-visible {
     grid-template-columns: minmax(0, 1fr) 90px;
   }
 
-  .checkout-dialog { width: 100%; max-width: none; max-height: 94svh; margin: auto 0 0; padding: 20px 16px 24px; border-radius: 12px 12px 0 0; }
+  .checkout-dialog { --checkout-padding: 16px; width: 100%; max-width: none; max-height: 94svh; margin: auto 0 0; border-radius: 12px 12px 0 0; }
+  .checkout-dialog-header { margin-top: 20px; }
   .currency-grid { grid-template-columns: 1fr; }
   .checkout-payment-grid { grid-template-columns: 1fr; }
   .qr-panel { min-height: 190px; padding: 12px; }
