@@ -5,6 +5,7 @@ import { PortalClient } from "@/components/portal-client";
 import { db, schema } from "@/db";
 import { env } from "@/lib/env";
 import { getPortalLicense } from "@/lib/license-service";
+import { paymentDto } from "@/lib/payments";
 import { isAdminEmail, requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -25,6 +26,7 @@ export default async function DashboardPage() {
         payinExtraId: schema.payments.payinExtraId,
         network: schema.payments.network,
         paymentExpiresAt: schema.payments.paymentExpiresAt,
+        raw: schema.payments.raw,
         createdAt: schema.payments.createdAt,
       })
       .from(schema.payments)
@@ -44,12 +46,7 @@ export default async function DashboardPage() {
             leaseExpiresAt: license.lease.leaseExpiresAt.toISOString(),
           } : null,
         } : null}
-        payments={paymentRows.map((payment) => ({
-          ...payment,
-          expiresAt: payment.paymentExpiresAt?.toISOString() || null,
-          paymentExpiresAt: undefined,
-          createdAt: payment.createdAt.toISOString(),
-        }))}
+        payments={paymentRows.map(paymentDto)}
         downloadUrl={env.NEXT_PUBLIC_DOWNLOAD_URL}
         sourceUrl={env.NEXT_PUBLIC_GITHUB_REPO}
       />

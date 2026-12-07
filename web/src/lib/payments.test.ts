@@ -31,13 +31,21 @@ describe("payment grant rules", () => {
     expect(canReconcilePayment("waiting", null)).toBe(true);
   });
 
-  it("honors the provider's quoted validity and uses fixed-rate limits for missing dates", () => {
+  it("opens a 20-minute window for regular-rate Base and BSC payments", () => {
     const created = new Date("2026-07-20T12:00:00Z");
-    const expiry = "2026-07-20T12:20:00Z";
-    expect(paymentExpiry({ expiration_estimate_date: expiry }).getTime()).toBe(Date.parse(expiry));
-    expect(paymentExpiry({ expiration_estimate_date: "invalid", valid_until: expiry }).getTime()).toBe(Date.parse(expiry));
-    expect(paymentExpiry({ created_at: "invalid", pay_currency: "usdtbsc" }, created.getTime()).toISOString()).toBe("2026-07-20T12:05:00.000Z");
-    expect(paymentExpiry({ created_at: created.toISOString(), pay_currency: "usdttrc20" }).toISOString()).toBe("2026-07-20T12:10:00.000Z");
+    const expiry = "2026-07-20T12:20:00.000Z";
+    expect(paymentExpiry({ created_at: created.toISOString(), pay_currency: "usdcbase" }, created.getTime()).toISOString()).toBe(expiry);
+    expect(paymentExpiry({ created_at: "invalid", pay_currency: "usdtbsc" }, created.getTime()).toISOString()).toBe(expiry);
+    expect(paymentExpiry({ created_at: "2026-07-20T12:05:00Z" }, created.getTime()).toISOString()).toBe(expiry);
+  });
+
+  it("honors an earlier provider deadline and caps later deadlines at 20 minutes", () => {
+    const now = Date.parse("2026-07-20T12:00:00Z");
+    const earlier = "2026-07-20T12:08:00.000Z";
+    const later = "2026-07-27T12:00:00.000Z";
+    expect(paymentExpiry({ expiration_estimate_date: later, valid_until: earlier }, now).toISOString()).toBe(earlier);
+    expect(paymentExpiry({ expiration_estimate_date: earlier, valid_until: "invalid" }, now).toISOString()).toBe(earlier);
+    expect(paymentExpiry({ valid_until: later }, now).toISOString()).toBe("2026-07-20T12:20:00.000Z");
   });
 
   it("only refreshes an expired quote on the same open payable order", () => {

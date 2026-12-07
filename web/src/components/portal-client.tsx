@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import QRCode from "qrcode";
+import type { EmbeddedPayment as Payment } from "@/lib/payments";
 import { planPrices } from "@/lib/site";
 
 type License = {
@@ -43,20 +44,6 @@ type License = {
     online: boolean;
   } | null;
 } | null;
-
-type Payment = {
-  id: string;
-  plan: string;
-  amountUsdCents: number;
-  status: string;
-  payCurrency: string | null;
-  payAmount: string | null;
-  payAddress: string | null;
-  payinExtraId: string | null;
-  network: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-};
 
 type CurrencyOption = {
   code: string;
@@ -527,7 +514,7 @@ export function PortalClient({
               </>
             ) : (
               <PaymentInstructions
-                key={checkoutState.payment.id}
+                key={`${checkoutState.payment.id}:${checkoutState.payment.expiresAt}`}
                 payment={checkoutState.payment}
                 copied={copied}
                 action={paymentAction}
@@ -565,7 +552,9 @@ function PaymentInstructions({
   const waiting = payment.status === "waiting";
   const canSend = waiting && seconds > 0 && Boolean(payment.payAddress && payment.payAmount);
   const terminal = TERMINAL_PAYMENT_STATUSES.includes(payment.status);
-  const statusLabel = payment.status === "finished" ? "Payment confirmed" : waiting && !seconds ? "Quote expired" : payment.status.replaceAll("_", " ");
+  const statusLabel = payment.status === "finished" ? "Payment confirmed"
+    : waiting && !seconds ? (payment.regularRate ? "Payment window ended" : "Quote expired")
+    : payment.status.replaceAll("_", " ");
   const canCheck = !terminal || ["expired", "partially_paid"].includes(payment.status);
 
   useEffect(() => {
@@ -598,7 +587,10 @@ function PaymentInstructions({
           <PaymentField label={`Send exactly (${payment.payCurrency || "crypto"})`} value={amount || "Unavailable"} copied={copied === "amount"} onCopy={() => amount && onCopy(amount, "amount")} />
           <PaymentField label="Payment address" value={payment.payAddress || "Unavailable"} copied={copied === "address"} onCopy={() => payment.payAddress && onCopy(payment.payAddress, "address")} />
           {payment.payinExtraId ? <PaymentField label="Memo / destination tag" value={payment.payinExtraId} copied={copied === "memo"} onCopy={() => onCopy(payment.payinExtraId!, "memo")} /> : null}
-          <p className="checkout-warning">Send only {payment.payCurrency} on the {payment.network} network. Sending another asset or network may permanently lose funds.</p>
+          <p className="checkout-warning">
+            Send only {payment.payCurrency} on the {payment.network} network. Sending another asset or network may permanently lose funds.
+            {payment.regularRate ? " The exchange rate can change when the transfer is processed." : null}
+          </p>
         </div>
       </div> : null}
       <div className="checkout-status-line">
@@ -607,7 +599,9 @@ function PaymentInstructions({
           : waiting && !seconds ? "Refresh the quote if you haven’t sent funds. If you already paid, check the status."
           : payment.status === "expired" ? "The provider closed this payment. Check the status if you already sent funds."
           : waiting ? "Waiting for a transfer." : terminal ? `Payment ${statusLabel}.` : "Checking blockchain confirmations."}</span>
-        {canSend && payment.expiresAt ? <time dateTime={payment.expiresAt}>Quote expires in {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</time> : null}
+        {canSend && payment.expiresAt ? <time dateTime={payment.expiresAt}>
+          {payment.regularRate ? "Payment window ends in" : "Quote expires in"} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        </time> : null}
       </div>
       <PaymentField label="Payment reference" value={payment.id} copied={copied === "reference"} onCopy={() => onCopy(payment.id, "reference")} />
       {canCheck ? <div className="checkout-actions">

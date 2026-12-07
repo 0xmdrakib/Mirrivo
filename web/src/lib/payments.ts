@@ -20,6 +20,7 @@ const TERMINAL_STATUSES = new Set([
 const RECOVERABLE_STATUSES = new Set(["expired", "partially_paid"]);
 const TRANSFER_STATUSES = new Set(["confirming", "confirmed", "sending", "spending", "partially_paid"]);
 const POLL_INTERVAL_MS = 5_000;
+const PAYMENT_WINDOW_MS = 20 * 60_000;
 const PREFERRED_NETWORKS = [
   ["base"],
   ["bsc", "bep20", "bnbsmartchain", "bnbsmartchainbep20", "binancesmartchain"],
@@ -74,6 +75,7 @@ export type EmbeddedPayment = {
   payinExtraId: string | null;
   network: string | null;
   expiresAt: string | null;
+  regularRate: boolean;
   createdAt: string;
 };
 
@@ -239,18 +241,20 @@ export async function getStablecoinOptions() {
 }
 
 function quoteExpiry(payload: NowPaymentsPayment) {
-  for (const value of [payload.expiration_estimate_date, payload.valid_until]) {
-    const timestamp = Date.parse(value ?? "");
-    if (Number.isFinite(timestamp)) return new Date(timestamp);
-  }
-  return null;
+  const deadlines = [payload.expiration_estimate_date, payload.valid_until]
+    .map((value) => Date.parse(value ?? ""))
+    .filter(Number.isFinite);
+  return deadlines.length ? new Date(Math.min(...deadlines)) : null;
+}
+
+function paymentWindowEnd(startedAt: number, providerExpiry: Date | null) {
+  return new Date(Math.min(startedAt + PAYMENT_WINDOW_MS, providerExpiry?.getTime() ?? Infinity));
 }
 
 export function paymentExpiry(payload: NowPaymentsPayment, now = Date.now()) {
   const created = Date.parse(payload.created_at ?? "");
-  // Fixed-rate checkout has shorter provider limits when no expiry is returned.
-  const fixedRateMinutes = payload.pay_currency?.toLowerCase() === "usdtbsc" ? 5 : 10;
-  return quoteExpiry(payload) ?? new Date((Number.isFinite(created) ? created : now) + fixedRateMinutes * 60_000);
+  const start = Number.isFinite(created) ? Math.min(created, now) : now;
+  return paymentWindowEnd(start, quoteExpiry(payload));
 }
 
 function paymentIpnUrl() {
@@ -296,7 +300,7 @@ export async function createEmbeddedPayment(
             ? "Mirrivo lifetime hosted access"
             : "Mirrivo annual hosted access",
         ipn_callback_url: paymentIpnUrl(),
-        is_fixed_rate: true,
+        is_fixed_rate: false,
         is_fee_paid_by_user: false,
       }),
       cache: "no-store",
@@ -314,6 +318,7 @@ export async function createEmbeddedPayment(
     }
 
     const expiresAt = paymentExpiry(payload);
+    const raw = { ...payload, mirrivoRegularRate: true };
     await db
       .update(schema.payments)
       .set({
@@ -325,7 +330,7 @@ export async function createEmbeddedPayment(
         payinExtraId: payload.payin_extra_id ? String(payload.payin_extra_id) : null,
         network: payload.network ? String(payload.network) : selected.network,
         paymentExpiresAt: expiresAt,
-        raw: payload,
+        raw,
         updatedAt: new Date(),
       })
       .where(eq(schema.payments.id, id));
@@ -340,6 +345,7 @@ export async function createEmbeddedPayment(
       payinExtraId: payload.payin_extra_id ? String(payload.payin_extra_id) : null,
       network: payload.network ? String(payload.network) : selected.network,
       paymentExpiresAt: expiresAt,
+      raw,
       createdAt: new Date(),
     });
   } catch (error) {
@@ -386,7 +392,9 @@ export async function processPaymentUpdate(payload: NowPaymentsPayment, fromProv
       return { granted: false, duplicate: false };
     }
     const now = new Date();
-    const renewedQuote = fromProviderStatus && canRefreshPaymentQuote(payment, now) && isUnfunded(payload)
+    const regularRate = usesRegularRate(payment.raw);
+    // A status response for a regular-rate deposit may keep its original provider deadline.
+    const renewedQuote = !regularRate && fromProviderStatus && canRefreshPaymentQuote(payment, now) && isUnfunded(payload)
       && payload.pay_address === payment.payAddress ? readRenewedQuote(payload, now) : null;
     const previousAmounts = previousQuoteAmounts(payment.raw);
     if (renewedQuote && payment.payAmount) previousAmounts.push(payment.payAmount);
@@ -397,7 +405,7 @@ export async function processPaymentUpdate(payload: NowPaymentsPayment, fromProv
         providerPaymentId: providerPaymentId ?? payment.providerPaymentId,
         status: providerStatus,
         ...renewedQuote,
-        raw: { ...payload, previousQuoteAmounts: previousAmounts },
+        raw: { ...payload, mirrivoRegularRate: regularRate, previousQuoteAmounts: previousAmounts },
         updatedAt: now,
         finishedAt: providerStatus === "finished" ? payment.finishedAt ?? now : payment.finishedAt,
       })
@@ -428,6 +436,10 @@ export async function processPaymentUpdate(payload: NowPaymentsPayment, fromProv
 
 type PaymentRow = typeof schema.payments.$inferSelect;
 
+function usesRegularRate(raw: PaymentRow["raw"]) {
+  return (raw as { mirrivoRegularRate?: unknown } | null)?.mirrivoRegularRate === true;
+}
+
 function previousQuoteAmounts(raw: PaymentRow["raw"]): string[] {
   const amounts = (raw as { previousQuoteAmounts?: unknown } | null)?.previousQuoteAmounts;
   return Array.isArray(amounts) ? amounts.filter((amount): amount is string => typeof amount === "string") : [];
@@ -446,17 +458,18 @@ function isUnfunded(payload: NowPaymentsPayment) {
     && Number(payload.actually_paid ?? 0) === 0 && !payload.payin_hash;
 }
 
-function readRenewedQuote(payload: NowPaymentsPayment, now: Date) {
-  const paymentExpiresAt = quoteExpiry(payload);
+function readRenewedQuote(payload: NowPaymentsPayment, now: Date, regularRate = false) {
+  const providerExpiry = quoteExpiry(payload);
   const amount = Number(payload.pay_amount);
-  if (!paymentExpiresAt || paymentExpiresAt <= now || !Number.isFinite(amount) || amount <= 0
+  if (!providerExpiry || providerExpiry <= now || !Number.isFinite(amount) || amount <= 0
     || (typeof payload.pay_amount !== "number" && typeof payload.pay_amount !== "string")) return null;
+  const paymentExpiresAt = regularRate ? paymentWindowEnd(now.getTime(), providerExpiry) : providerExpiry;
   return { payAmount: String(payload.pay_amount), paymentExpiresAt };
 }
 
-function paymentDto(payment: Pick<PaymentRow,
+export function paymentDto(payment: Pick<PaymentRow,
   "id" | "plan" | "amountUsdCents" | "status" | "payCurrency" | "payAmount" |
-  "payAddress" | "payinExtraId" | "network" | "paymentExpiresAt" | "createdAt"
+  "payAddress" | "payinExtraId" | "network" | "paymentExpiresAt" | "raw" | "createdAt"
 >): EmbeddedPayment {
   return {
     id: payment.id,
@@ -469,6 +482,7 @@ function paymentDto(payment: Pick<PaymentRow,
     payinExtraId: payment.payinExtraId,
     network: payment.network,
     expiresAt: payment.paymentExpiresAt?.toISOString() || null,
+    regularRate: usesRegularRate(payment.raw),
     createdAt: payment.createdAt.toISOString(),
   };
 }
@@ -553,7 +567,7 @@ export async function refreshPaymentQuote(userId: string, paymentId: string) {
       signal: AbortSignal.timeout(8_000),
     });
     const estimate = (await response.json().catch(() => ({}))) as NowPaymentsPayment & { id?: string | number };
-    const renewedQuote = readRenewedQuote(estimate, new Date());
+    const renewedQuote = readRenewedQuote(estimate, new Date(), usesRegularRate(current.raw));
     if (!response.ok || String(estimate.id) !== providerId || !renewedQuote) {
       throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not refresh this quote. Check the payment status and try again.", 502);
     }
