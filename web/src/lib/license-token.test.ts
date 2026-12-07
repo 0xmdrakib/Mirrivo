@@ -35,7 +35,10 @@ describe("desktop activation resume tokens", () => {
 
   it("still rejects a tampered resume token", async () => {
     const token = await expiredDesktopToken();
-    const tampered = `${token.slice(0, -1)}${token.endsWith("a") ? "b" : "a"}`;
+    const [header, payload, signature] = token.split(".");
+    const changedSignature = Buffer.from(signature, "base64url");
+    changedSignature[0] ^= 1;
+    const tampered = `${header}.${payload}.${changedSignature.toString("base64url")}`;
     await expect(verifyDesktopResumeToken(tampered)).rejects.toMatchObject({ code: "BAD_TOKEN" });
   });
 });
