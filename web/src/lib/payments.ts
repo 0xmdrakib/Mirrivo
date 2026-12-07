@@ -459,6 +459,15 @@ export function canRefreshPaymentQuote(
     && (!payment.paymentExpiresAt || payment.paymentExpiresAt <= now);
 }
 
+export function quoteDestinationMatches(
+  quote: Pick<NowPaymentsPayment, "pay_address" | "pay_currency" | "payin_extra_id">,
+  payment: Pick<PaymentRow, "payAddress" | "payCurrency" | "payinExtraId">,
+) {
+  return (quote.pay_address === undefined || quote.pay_address === payment.payAddress)
+    && (quote.pay_currency === undefined || paymentCurrencyMatches(quote, payment.payCurrency))
+    && (quote.payin_extra_id === undefined || String(quote.payin_extra_id ?? "") === (payment.payinExtraId ?? ""));
+}
+
 function isUnfunded(payload: NowPaymentsPayment) {
   return payload.payment_status?.toLowerCase() === "waiting"
     && Number(payload.actually_paid ?? 0) === 0 && !payload.payin_hash;
@@ -575,7 +584,7 @@ export async function refreshPaymentQuote(userId: string, paymentId: string) {
     });
     const estimate = (await response.json().catch(() => ({}))) as NowPaymentsPayment & { id?: string | number };
     const renewedQuote = readRenewedQuote(estimate, new Date(), usesRegularRate(current.raw));
-    if (!response.ok || String(estimate.id) !== providerId || !renewedQuote) {
+    if (!response.ok || String(estimate.id) !== providerId || !renewedQuote || !quoteDestinationMatches(estimate, current)) {
       throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not refresh this quote. Check the payment status and try again.", 502);
     }
 

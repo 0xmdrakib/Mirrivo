@@ -950,6 +950,18 @@ select:focus-visible {
 .payment-field code { color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
 .payment-field .icon-button, .checkout-dialog-header .icon-button { width: 44px; height: 44px; }
 .checkout-warning { margin: 2px 0 0; color: var(--amber); font-size: 11px; line-height: 1.5; }
+.checkout-quote-expired {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.checkout-quote-expired p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.checkout-quote-expired .button { min-height: 44px; }
 .checkout-status-line { min-height: 52px; margin: 16px 0; padding-top: 13px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .checkout-status-line [role="status"] { min-width: 0; flex: 1; }
 .checkout-status-line time { margin-left: auto; font-size: 12px; }

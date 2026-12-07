@@ -566,10 +566,11 @@ function PaymentInstructions({
   const seconds = Math.max(0, Math.ceil((expiry - now) / 1000)) || 0;
   const amount = payment.payAmount?.replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1");
   const waiting = payment.status === "waiting";
+  const quoteExpired = waiting && !seconds;
   const canSend = waiting && seconds > 0 && Boolean(payment.payAddress && payment.payAmount);
   const terminal = TERMINAL_PAYMENT_STATUSES.includes(payment.status);
   const statusLabel = payment.status === "finished" ? "Payment confirmed"
-    : waiting && !seconds ? (payment.regularRate ? "Payment window ended" : "Quote expired")
+    : quoteExpired ? "Quote expired"
     : payment.status.replaceAll("_", " ");
   const canCheck = !terminal || ["expired", "partially_paid"].includes(payment.status);
 
@@ -593,7 +594,7 @@ function PaymentInstructions({
       <div className="checkout-summary">
         <span><small>Plan</small><strong>{payment.plan === "lifetime" ? "Lifetime" : "Annual"}</strong></span>
         <span><small>Network</small><strong>{payment.network || payment.payCurrency}</strong></span>
-        <i className={`status-chip ${payment.status === "finished" ? "success" : terminal ? "danger" : "pending"}`}>{statusLabel}</i>
+        <i className={`status-chip ${payment.status === "finished" ? "success" : terminal || quoteExpired ? "danger" : "pending"}`}>{statusLabel}</i>
       </div>
       {canSend ? <div className="checkout-payment-grid">
         <div className="qr-panel">
@@ -609,25 +610,30 @@ function PaymentInstructions({
           </p>
         </div>
       </div> : null}
-      <div className="checkout-status-line">
-        <span className={`status-dot ${payment.status === "finished" ? "done" : terminal ? "bad" : "live"}`} />
-        <span role="status">{payment.status === "finished" ? "Your license has been updated."
-          : waiting && !seconds ? "Refresh the quote if you haven’t sent funds. If you already paid, check the status."
-          : payment.canRetry ? "If you haven’t sent funds, start a new payment. If you already sent funds, check this payment’s status."
-          : payment.status === "expired" ? "This payment expired. Check its status before sending any more funds."
-          : waiting ? "Waiting for a transfer." : terminal ? `Payment ${statusLabel}.` : "Checking blockchain confirmations."}</span>
-        {canSend && payment.expiresAt ? <time dateTime={payment.expiresAt}>
-          {payment.regularRate ? "Payment window ends in" : "Quote expires in"} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-        </time> : null}
-      </div>
+      {quoteExpired ? (
+        <div className="checkout-quote-expired">
+          <p role="status">If you haven’t sent funds, refresh the quote to get the current amount for this address. If you already sent funds, check this payment’s status.</p>
+          <button className="button primary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("quote")}>
+            <RefreshCw className={action === "quote" ? "spin" : undefined} size={16} /> Refresh quote
+          </button>
+        </div>
+      ) : (
+        <div className="checkout-status-line">
+          <span className={`status-dot ${payment.status === "finished" ? "done" : terminal ? "bad" : "live"}`} />
+          <span role="status">{payment.status === "finished" ? "Your license has been updated."
+            : payment.canRetry ? "If you haven’t sent funds, start a new payment. If you already sent funds, check this payment’s status."
+            : payment.status === "expired" ? "This payment expired. Check its status before sending any more funds."
+            : waiting ? "Waiting for a transfer." : terminal ? `Payment ${statusLabel}.` : "Checking blockchain confirmations."}</span>
+          {canSend && payment.expiresAt ? <time dateTime={payment.expiresAt}>
+            {payment.regularRate ? "Payment window ends in" : "Quote expires in"} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+          </time> : null}
+        </div>
+      )}
       <PaymentField label="Payment reference" value={payment.id} copied={copied === "reference"} onCopy={() => onCopy(payment.id, "reference")} />
       {canCheck ? <div className="checkout-actions">
         <button className="button secondary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("status")}>
           <RefreshCw className={action === "status" ? "spin" : undefined} size={16} /> Check status
         </button>
-        {waiting && !seconds ? <button className="button primary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("quote")}>
-          <RefreshCw className={action === "quote" ? "spin" : undefined} size={16} /> Refresh quote
-        </button> : null}
         {payment.canRetry ? <button className="button primary" type="button" disabled={Boolean(action)} onClick={() => onUpdate("retry")}>
           {action === "retry" ? <LoaderCircle className="spin" size={16} /> : <QrCode size={16} />} Start new payment
         </button> : null}

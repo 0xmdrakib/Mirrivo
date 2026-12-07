@@ -7,6 +7,7 @@ import {
   paymentCurrencyMatches,
   paymentExpiry,
   paymentReceivedAmountCovers,
+  quoteDestinationMatches,
   shouldApplyPaymentGrant,
   stablecoinOptions,
 } from "@/lib/payments";
@@ -68,6 +69,16 @@ describe("payment grant rules", () => {
     expect(canRetryExpiredPayment("expired", { actually_paid: "unknown" })).toBe(false);
     expect(canRetryExpiredPayment("waiting", { actually_paid: 0 })).toBe(false);
     expect(canRetryExpiredPayment("partially_paid", { actually_paid: 0 })).toBe(false);
+  });
+
+  it("rejects a renewed quote that changes the address, network, or destination tag", () => {
+    const payment = { payAddress: "original-address", payCurrency: "usdcbase", payinExtraId: "0123" };
+    expect(quoteDestinationMatches({}, payment)).toBe(true);
+    expect(quoteDestinationMatches({ pay_address: "original-address", pay_currency: "USDCBASE", payin_extra_id: "0123" }, payment)).toBe(true);
+    expect(quoteDestinationMatches({ pay_address: "new-address" }, payment)).toBe(false);
+    expect(quoteDestinationMatches({ pay_currency: "usdceth" }, payment)).toBe(false);
+    expect(quoteDestinationMatches({ payin_extra_id: null }, payment)).toBe(false);
+    expect(quoteDestinationMatches({ payin_extra_id: "123" }, payment)).toBe(false);
   });
 
   it("rejects a mismatched currency or order amount", () => {
