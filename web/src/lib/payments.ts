@@ -76,7 +76,6 @@ export type EmbeddedPayment = {
   network: string | null;
   expiresAt: string | null;
   regularRate: boolean;
-  canRetry: boolean;
   createdAt: string;
 };
 
@@ -123,11 +122,6 @@ export function paymentReceivedAmountCovers(
   if (!Number.isFinite(expected) || expected <= 0) return false;
   if (payload.actually_paid === null || payload.actually_paid === undefined) return false;
   return Number.isFinite(received) && received + Math.max(expected * 1e-8, 1e-12) >= expected;
-}
-
-export function canRetryExpiredPayment(status: string, raw: unknown) {
-  const payment = raw as { actually_paid?: unknown; payin_hash?: unknown } | null;
-  return status === "expired" && Number(payment?.actually_paid ?? 0) === 0 && !payment?.payin_hash;
 }
 
 function nowPaymentsUrl(path: string) {
@@ -400,8 +394,9 @@ export async function processPaymentUpdate(payload: NowPaymentsPayment, fromProv
     const now = new Date();
     const regularRate = usesRegularRate(payment.raw);
     // A status response for a regular-rate deposit may keep its original provider deadline.
-    const renewedQuote = !regularRate && fromProviderStatus && canRefreshPaymentQuote(payment, now) && isUnfunded(payload)
-      && payload.pay_address === payment.payAddress ? readRenewedQuote(payload, now) : null;
+    const renewedQuote = !regularRate && fromProviderStatus && payment.status === "waiting"
+      && canRefreshPaymentQuote(payment, now) && isUnfunded(payload) && hasOriginalDestination(payload, payment)
+      ? readRenewedQuote(payload, now) : null;
     const previousAmounts = previousQuoteAmounts(payment.raw);
     if (renewedQuote && payment.payAmount) previousAmounts.push(payment.payAmount);
 
@@ -455,8 +450,9 @@ export function canRefreshPaymentQuote(
   payment: Pick<PaymentRow, "status" | "paymentExpiresAt" | "payAddress" | "providerPaymentId">,
   now: Date,
 ) {
-  return payment.status === "waiting" && Boolean(payment.payAddress && payment.providerPaymentId)
-    && (!payment.paymentExpiresAt || payment.paymentExpiresAt <= now);
+  return Boolean(payment.payAddress && payment.providerPaymentId)
+    && (payment.status === "expired"
+      || (payment.status === "waiting" && (!payment.paymentExpiresAt || payment.paymentExpiresAt <= now)));
 }
 
 export function quoteDestinationMatches(
@@ -468,9 +464,21 @@ export function quoteDestinationMatches(
     && (quote.payin_extra_id === undefined || String(quote.payin_extra_id ?? "") === (payment.payinExtraId ?? ""));
 }
 
+function hasNoDetectedTransfer(payload: NowPaymentsPayment | null) {
+  return Number(payload?.actually_paid ?? 0) === 0 && !payload?.payin_hash;
+}
+
 function isUnfunded(payload: NowPaymentsPayment) {
-  return payload.payment_status?.toLowerCase() === "waiting"
-    && Number(payload.actually_paid ?? 0) === 0 && !payload.payin_hash;
+  return payload.payment_status?.toLowerCase() === "waiting" && hasNoDetectedTransfer(payload);
+}
+
+function hasOriginalDestination(
+  payload: NowPaymentsPayment,
+  payment: Pick<PaymentRow, "payAddress" | "payCurrency" | "payinExtraId">,
+) {
+  return payload.pay_address === payment.payAddress
+    && paymentCurrencyMatches(payload, payment.payCurrency)
+    && String(payload.payin_extra_id ?? "") === (payment.payinExtraId ?? "");
 }
 
 function readRenewedQuote(payload: NowPaymentsPayment, now: Date, regularRate = false) {
@@ -498,7 +506,6 @@ export function paymentDto(payment: Pick<PaymentRow,
     network: payment.network,
     expiresAt: payment.paymentExpiresAt?.toISOString() || null,
     regularRate: usesRegularRate(payment.raw),
-    canRetry: canRetryExpiredPayment(payment.status, payment.raw),
     createdAt: payment.createdAt.toISOString(),
   };
 }
@@ -559,7 +566,12 @@ export async function reconcilePayment(
 
 export async function refreshPaymentQuote(userId: string, paymentId: string) {
   const payment = await findPayment(paymentId, userId);
-  if (!canRefreshPaymentQuote(payment, new Date())) return paymentDto(payment);
+  if (!canRefreshPaymentQuote(payment, new Date())) {
+    if (payment.status === "expired") {
+      throw new ApiError("QUOTE_UNAVAILABLE", "This payment is missing the provider details required to refresh its quote.", 409);
+    }
+    return paymentDto(payment);
+  }
   const latest = await readProviderPayment(payment);
   await processPaymentUpdate(latest, true);
 
@@ -569,8 +581,12 @@ export async function refreshPaymentQuote(userId: string, paymentId: string) {
       .for("update");
     if (!current) throw new ApiError("PAYMENT_NOT_FOUND", "Payment was not found.", 404);
     if (!canRefreshPaymentQuote(current, new Date())) return paymentDto(current);
-    if (!isUnfunded(latest) || latest.pay_address !== current.payAddress
-      || String(latest.payin_extra_id || "") !== String(current.payinExtraId || "")) {
+    const providerStatus = latest.payment_status?.toLowerCase();
+    const providerClosed = providerStatus === "expired";
+    if ((!providerClosed && providerStatus !== "waiting") || !hasNoDetectedTransfer(latest)
+      || !hasNoDetectedTransfer(payment.raw as NowPaymentsPayment | null)
+      || !hasNoDetectedTransfer(current.raw as NowPaymentsPayment | null)
+      || !hasOriginalDestination(latest, current)) {
       throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not confirm these payment details. Check the payment status before sending funds.", 409);
     }
 
@@ -584,15 +600,36 @@ export async function refreshPaymentQuote(userId: string, paymentId: string) {
     });
     const estimate = (await response.json().catch(() => ({}))) as NowPaymentsPayment & { id?: string | number };
     const renewedQuote = readRenewedQuote(estimate, new Date(), usesRegularRate(current.raw));
+    const needsReopen = current.status === "expired" || providerClosed;
     if (!response.ok || String(estimate.id) !== providerId || !renewedQuote || !quoteDestinationMatches(estimate, current)) {
-      throw new ApiError("QUOTE_UNAVAILABLE", "The provider could not refresh this quote. Check the payment status and try again.", 502);
+      const message = needsReopen
+        ? "NOWPayments could not refresh this expired payment. Use Check status if you already sent funds."
+        : "The provider could not refresh this quote. Check the payment status and try again.";
+      throw new ApiError("QUOTE_UNAVAILABLE", message, 502);
+    }
+
+    let providerPayment = current.raw as NowPaymentsPayment | null;
+    if (needsReopen) {
+      const confirmed = await readProviderPayment(current);
+      if (!isUnfunded(confirmed) || !hasOriginalDestination(confirmed, current)
+        || !paymentAmountMatches(confirmed, current.amountUsdCents)
+        || Number(confirmed.pay_amount) !== Number(renewedQuote.payAmount)) {
+        throw new ApiError("QUOTE_UNAVAILABLE", "NOWPayments has not reopened this payment. Use Check status if you already sent funds.", 409);
+      }
+      const confirmedExpiry = quoteExpiry(confirmed);
+      if (confirmedExpiry && confirmedExpiry < renewedQuote.paymentExpiresAt) renewedQuote.paymentExpiresAt = confirmedExpiry;
+      if (renewedQuote.paymentExpiresAt <= new Date()) {
+        throw new ApiError("QUOTE_UNAVAILABLE", "NOWPayments did not confirm a valid quote for this payment.", 409);
+      }
+      providerPayment = confirmed;
     }
 
     const previousAmounts = previousQuoteAmounts(current.raw);
     if (current.payAmount) previousAmounts.push(current.payAmount);
     const [updated] = await tx.update(schema.payments).set({
       ...renewedQuote,
-      raw: { ...(current.raw as NowPaymentsPayment), previousQuoteAmounts: previousAmounts },
+      status: "waiting",
+      raw: { ...providerPayment, mirrivoRegularRate: usesRegularRate(current.raw), previousQuoteAmounts: previousAmounts },
       updatedAt: new Date(),
     }).where(eq(schema.payments.id, current.id)).returning();
     return paymentDto(updated);

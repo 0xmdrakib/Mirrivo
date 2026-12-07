@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   canReconcilePayment,
   canRefreshPaymentQuote,
-  canRetryExpiredPayment,
   paymentAmountMatches,
   paymentCurrencyMatches,
   paymentExpiry,
@@ -50,25 +49,17 @@ describe("payment grant rules", () => {
     expect(paymentExpiry({ valid_until: later }, now).toISOString()).toBe("2026-07-20T12:20:00.000Z");
   });
 
-  it("only refreshes an expired quote on the same open payable order", () => {
+  it("allows an expired quote or payment to request another quote on the original provider payment", () => {
     const now = new Date("2026-07-20T12:20:00Z");
     const row = { status: "waiting", payAddress: "payment-address", providerPaymentId: "123", paymentExpiresAt: now };
     expect(canRefreshPaymentQuote(row, now)).toBe(true);
     expect(canRefreshPaymentQuote({ ...row, paymentExpiresAt: null }, now)).toBe(true);
     expect(canRefreshPaymentQuote({ ...row, paymentExpiresAt: new Date(now.getTime() + 1) }, now)).toBe(false);
-    expect(canRefreshPaymentQuote({ ...row, status: "expired" }, now)).toBe(false);
+    expect(canRefreshPaymentQuote({ ...row, status: "expired", paymentExpiresAt: new Date(now.getTime() + 1) }, now)).toBe(true);
     expect(canRefreshPaymentQuote({ ...row, status: "confirming" }, now)).toBe(false);
+    expect(canRefreshPaymentQuote({ ...row, status: "partially_paid" }, now)).toBe(false);
+    expect(canRefreshPaymentQuote({ ...row, status: "expired", providerPaymentId: null }, now)).toBe(false);
     expect(canRefreshPaymentQuote({ ...row, payAddress: null }, now)).toBe(false);
-  });
-
-  it("allows a new attempt only for expired payments with no detected transfer", () => {
-    expect(canRetryExpiredPayment("expired", { actually_paid: "0" })).toBe(true);
-    expect(canRetryExpiredPayment("expired", null)).toBe(true);
-    expect(canRetryExpiredPayment("expired", { actually_paid: "0.001" })).toBe(false);
-    expect(canRetryExpiredPayment("expired", { payin_hash: "detected-transfer" })).toBe(false);
-    expect(canRetryExpiredPayment("expired", { actually_paid: "unknown" })).toBe(false);
-    expect(canRetryExpiredPayment("waiting", { actually_paid: 0 })).toBe(false);
-    expect(canRetryExpiredPayment("partially_paid", { actually_paid: 0 })).toBe(false);
   });
 
   it("rejects a renewed quote that changes the address, network, or destination tag", () => {
