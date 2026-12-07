@@ -6,6 +6,13 @@ const crypto = require('crypto');
 
 const MAX_PROFILES = 25;
 const WINDOW_LAYOUTS = new Set(['minimized', 'tiled', 'last-used']);
+const PROFILE_CONFIG = 'mirror-config.json';
+
+function installedDataPath(currentPath, appDataPath) {
+  const knownDirectories = [currentPath, ...['chrome-mirror', 'Chrome Mirror'].map((name) => path.join(appDataPath, name))];
+  const dataFiles = [PROFILE_CONFIG, 'license.bin', 'device-id'];
+  return knownDirectories.find((directory) => dataFiles.some((file) => fs.existsSync(path.join(directory, file)))) || currentPath;
+}
 
 function defaultSettings() {
   return {
@@ -26,7 +33,7 @@ class ProfileStore {
   constructor(userDataPath) {
     this.root = userDataPath;
     this.profilesDir = path.join(userDataPath, 'profiles');
-    this.configPath = path.join(userDataPath, 'mirror-config.json');
+    this.configPath = path.join(userDataPath, PROFILE_CONFIG);
     fs.mkdirSync(this.profilesDir, { recursive: true });
     this.config = this._load();
     this._save();
@@ -146,4 +153,4 @@ class ProfileStore {
   }
 }
 
-module.exports = { ProfileStore, defaultSettings, MAX_PROFILES, WINDOW_LAYOUTS };
+module.exports = { ProfileStore, defaultSettings, installedDataPath, MAX_PROFILES, WINDOW_LAYOUTS };

@@ -3,7 +3,7 @@
 const { app, BrowserWindow, ipcMain, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { ProfileStore } = require('./profiles');
+const { ProfileStore, installedDataPath } = require('./profiles');
 const { MirrorEngine } = require('./mirror-engine');
 const { LicenseClient, STATE } = require('./license-client');
 const { stopLicenseForShutdown } = require('./license-lifecycle');
@@ -23,8 +23,10 @@ let diagnostics = null;
 if (!app.isPackaged && process.env.CM_USER_DATA_DIR) {
   app.setPath('userData', path.resolve(process.env.CM_USER_DATA_DIR));
 } else if (app.isPackaged) {
-  const legacyPath = path.join(app.getPath('appData'), 'Chrome Mirror');
-  if (fs.existsSync(legacyPath)) app.setPath('userData', legacyPath);
+  app.setName('Mirrivo');
+  const currentPath = app.getPath('userData');
+  const dataPath = installedDataPath(currentPath, app.getPath('appData'));
+  if (dataPath !== currentPath) app.setPath('userData', dataPath);
 }
 
 // ---------------------------------------------------------------------------

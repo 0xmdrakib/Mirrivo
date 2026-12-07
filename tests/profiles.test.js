@@ -5,12 +5,29 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { ProfileStore, MAX_PROFILES } = require('../src/main/profiles');
+const { ProfileStore, installedDataPath, MAX_PROFILES } = require('../src/main/profiles');
 
 function temporaryStore() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-profiles-'));
   return { root, store: new ProfileStore(root) };
 }
+
+test('reuses existing desktop data across the Mirrivo rename', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-upgrade-'));
+  const current = path.join(root, 'Mirrivo');
+  const legacyPackage = path.join(root, 'chrome-mirror');
+  const legacyProduct = path.join(root, 'Chrome Mirror');
+  for (const directory of [current, legacyPackage, legacyProduct]) {
+    fs.mkdirSync(directory);
+  }
+  assert.equal(installedDataPath(current, root), current);
+  fs.writeFileSync(path.join(legacyProduct, 'device-id'), 'existing-device');
+  assert.equal(installedDataPath(current, root), legacyProduct);
+  fs.writeFileSync(path.join(legacyPackage, 'mirror-config.json'), '{}');
+  assert.equal(installedDataPath(current, root), legacyPackage);
+  fs.writeFileSync(path.join(current, 'mirror-config.json'), '{}');
+  assert.equal(installedDataPath(current, root), current);
+});
 
 test('migrates a legacy followerId into followerIds and persists the layout default', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-migration-'));
