@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { brandName, siteDescription } from "@/lib/site";
+import { brandIcon, brandName, siteDescription } from "@/lib/site";
 import "./globals.css";
 import "./design-system.css";
 
@@ -33,8 +33,8 @@ export const metadata: Metadata = {
   },
   description: siteDescription,
   icons: {
-    icon: { url: "/brand-icon.png", type: "image/png", sizes: "256x256" },
-    shortcut: "/brand-icon.png",
+    icon: { url: brandIcon, type: "image/png", sizes: "256x256" },
+    shortcut: brandIcon,
     apple: { url: "/apple-icon.png", type: "image/png", sizes: "180x180" },
   },
   openGraph: {
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     description: siteDescription,
     images: [
       {
-        url: "/og-image.png",
+        url: "/og-image.png?v=2",
         width: 1200,
         height: 630,
         alt: "Mirrivo — mirror what you do in one Chrome profile",
@@ -57,7 +57,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: brandName,
     description: siteDescription,
-    images: ["/og-image.png"],
+    images: ["/og-image.png?v=2"],
   },
 };
 

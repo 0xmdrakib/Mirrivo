@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { currentGitHubUrl, repositoryUrl } from "@/lib/site";
+import { brandIcon, currentGitHubUrl, repositoryUrl } from "@/lib/site";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -44,7 +44,7 @@ export function AppShell({ user, isAdmin, children }: Props) {
       <aside className="portal-sidebar">
         <Link className="portal-brand" href="/" aria-label="Mirrivo home">
           <span className="portal-logo">
-            <Image src="/brand-icon.png" alt="Mirrivo" width={34} height={34} priority />
+            <Image src={brandIcon} alt="Mirrivo" width={34} height={34} priority />
           </span>
           <span>
             <strong>Mirrivo</strong>

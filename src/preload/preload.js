@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
 
   // license
   openLicensePurchase: () => ipcRenderer.invoke('license:open-purchase'),
+  pasteLicenseKey: () => ipcRenderer.invoke('license:paste-key'),
   checkLicense: () => ipcRenderer.invoke('license:check'),
   activateLicense: (key) => ipcRenderer.invoke('license:activate', key),
   licenseStatus: () => ipcRenderer.invoke('license:status'),

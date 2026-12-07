@@ -627,6 +627,10 @@ select {
   gap: 12px;
 }
 
+.auth-card-blocked .auth-lockup { margin-bottom: 22px; }
+.auth-card-blocked .block-icon { margin-bottom: 10px; }
+.auth-card-blocked .sub { margin-bottom: 19px; }
+
 .auth-lockup > span:last-child {
   display: flex;
   flex-direction: column;

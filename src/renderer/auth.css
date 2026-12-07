@@ -1,3 +1,5 @@
+.auth-screen { overflow-y: auto; }
+
 /* Shared styles for the activation / blocked screens.
    Reuses the same design tokens as the main app (styles.css :root). */
 
@@ -69,6 +71,16 @@
 .key-input::placeholder {
   color: var(--faint);
   letter-spacing: 0;
+}
+
+.auth-key-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 8px; }
+.auth-key-label { display: block; margin-bottom: 7px; font-weight: 600; }
+.auth-recovery-actions { justify-content: flex-start; }
+.retry-status:empty { display: none; }
+
+@media (max-width: 365px) {
+  .auth-key-row { grid-template-columns: minmax(0, 1fr); }
+  .auth-key-row button { justify-self: start; }
 }
 
 .auth-btn {

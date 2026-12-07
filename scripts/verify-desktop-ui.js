@@ -181,6 +181,51 @@ async function verifySavedActivation(server, userDataDir) {
   assert.equal(server.stats().releaseCalls, 0, 'normal app close must not release the device lease');
 }
 
+async function verifyLiveSuspension(server) {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-live-lock-'));
+  const apiUrl = `${server.baseUrl}/api/v1/license-live`;
+  let app = await launch(userDataDir, apiUrl, 600_000);
+  try {
+    let page = await app.firstWindow();
+    await page.locator('#keyInput').fill(sampleKey);
+    await page.locator('#activateBtn').click();
+    await page.waitForSelector('#startBtn');
+    const status = await page.evaluate(async () => {
+      const leader = await window.api.createProfile('Lock test leader');
+      const follower = await window.api.createProfile('Lock test follower');
+      await window.api.setRoles(leader.id, [follower.id], 'last-used');
+      return window.api.startSession();
+    });
+    assert.equal(status.running, true);
+    assert.ok(server.stats().liveChecks > 0, 'the active app must use the read-only status endpoint');
+
+    const suspendedAt = Date.now();
+    server.setLiveStatus('suspended');
+    await page.getByRole('heading', { name: 'License Suspended' }).waitFor({ timeout: 5_000 });
+    const lockDelayMs = Date.now() - suspendedAt;
+    assert.equal((await page.evaluate(() => window.api.getStatus())).running, false);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(920, 620));
+    await page.screenshot({ path: path.join(artifactDir, 'live-suspended-paste.png') });
+    await app.close();
+    app = null;
+
+    server.setLiveStatus('offline');
+    app = await launch(userDataDir, apiUrl, 600_000);
+    page = await app.firstWindow();
+    await page.getByRole('heading', { name: 'License Suspended' }).waitFor();
+    server.setLiveStatus('suspended');
+    await app.evaluate(({ clipboard }) => { clipboard.readText = () => 'cmir-qwer-tyui-opas-dfgh'; });
+    await page.getByRole('button', { name: 'Paste', exact: true }).click();
+    assert.equal(await page.locator('#keyInput').inputValue(), 'CMIR-QWER-TYUI-OPAS-DFGH');
+    await page.locator('#activateBtn').click();
+    await page.waitForSelector('#startBtn');
+    return lockDelayMs;
+  } finally {
+    if (app) await app.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+}
+
 async function verifyExpiredSessionResume(server) {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirrivo-resume-'));
   const apiUrl = `${server.baseUrl}/api/v1/license-expired-session`;
@@ -253,6 +298,7 @@ async function verifyMissingResumeEndpointFallback(server) {
     await verifyExpiredSessionResume(server);
     await verifyMissingResumeEndpointFallback(server);
     await verifyRetry(server, userDataDir);
+    const liveLockDelayMs = await verifyLiveSuspension(server);
     console.log(JSON.stringify({
       ok: true,
       pasteStable: true,
@@ -262,6 +308,9 @@ async function verifyMissingResumeEndpointFallback(server) {
       missingResumeEndpointUsedCachedActivation: true,
       retryFailureStayedOnPage: true,
       retrySuccessNavigatedOnce: true,
+      liveLockDelayMs,
+      rememberedSuspensionOffline: true,
+      pasteReplacementKey: true,
       visibleVersionRemoved: true,
       buttonGeometry: dashboard.buttons,
       screenshots: artifactDir,

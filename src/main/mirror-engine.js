@@ -119,6 +119,7 @@ class MirrorEngine {
     this._poll = null;
     this._reconciling = false;
     this._startOptions = null;
+    this._startup = null;
     this._statusTimer = null;
     this._mirrorEpoch = 0;
   }
@@ -187,7 +188,21 @@ class MirrorEngine {
     }
   }
 
-  async start({
+  async start(options) {
+    if (this.running || this._startup) throw new Error('A session is already running or starting.');
+    const startup = new AbortController();
+    this._startup = startup;
+    try {
+      await this._startSession(options, startup.signal);
+    } catch (error) {
+      if (!startup.signal.aborted) await this.stop();
+      throw error;
+    } finally {
+      this._startup = null;
+    }
+  }
+
+  async _startSession({
     leaderProfile,
     followerProfiles,
     settings,
@@ -196,8 +211,7 @@ class MirrorEngine {
     leaderArgs = [],
     followerArgs = new Map(),
     displays = [],
-  }) {
-    if (this.running) throw new Error('A session is already running.');
+  }, signal) {
     if (!leaderProfile) throw new Error('A Leader profile is required.');
     if (!Array.isArray(followerProfiles) || !followerProfiles.length) {
       throw new Error('Select at least one Follower profile.');
@@ -227,18 +241,24 @@ class MirrorEngine {
     this._prepareManagedProfileForLaunch('Leader', leaderProfile);
     for (const profile of followerProfiles) this._prepareManagedProfileForLaunch(profile.name || 'Follower', profile);
 
-    this.leaderCtx = await chromium.launchPersistentContext(leaderProfile.dir, {
+    const leaderContext = await chromium.launchPersistentContext(leaderProfile.dir, {
       ...baseOpts,
       args: [...LAUNCH_ARGS, ...leaderArgs],
     });
+    if (signal.aborted) {
+      await leaderContext.close().catch(() => {});
+      signal.throwIfAborted();
+    }
+    this.leaderCtx = leaderContext;
     this.launchProgress.completed = 1;
 
-    await this.leaderCtx.exposeBinding('__mirrorEmit', (source, data) =>
+    await leaderContext.exposeBinding('__mirrorEmit', (source, data) =>
       this._onEvent(source.page, data, source.frame)
     );
-    await this.leaderCtx.addInitScript(installMirrorCapture);
+    await leaderContext.addInitScript(installMirrorCapture);
 
-    const firstLeader = this.leaderCtx.pages()[0] || (await this.leaderCtx.newPage());
+    const firstLeader = leaderContext.pages()[0] || (await leaderContext.newPage());
+    signal.throwIfAborted();
     this.activeLeaderPage = firstLeader;
     this.leaderCtx.on('page', (page) => this._onLeaderPage(page));
     this.leaderCtx.on('close', () => this._onContextClosed('Leader'));
@@ -272,6 +292,7 @@ class MirrorEngine {
     for (let i = 0; i < followerProfiles.length; i += FOLLOWER_LAUNCH_BATCH) {
       const batch = followerProfiles.slice(i, i + FOLLOWER_LAUNCH_BATCH);
       await Promise.all(batch.map((profile) => this._launchFollower(profile, baseOpts, followerArgs.get(profile.id) || [])));
+      signal.throwIfAborted();
       this._emitStatus();
     }
 
@@ -282,6 +303,7 @@ class MirrorEngine {
     }
 
     await this._initializeStartPages(firstLeader);
+    signal.throwIfAborted();
     this._poll = setInterval(() => this._reconcile(), 500);
     this.onLog({
       level: 'info',
@@ -298,6 +320,10 @@ class MirrorEngine {
         ...baseOpts,
         args: [...LAUNCH_ARGS, ...args],
       });
+      if (this.followers.get(profile.id) !== follower) {
+        await context.close().catch(() => {});
+        return;
+      }
       follower.context = context;
       follower.state = 'ready';
       follower.lastError = null;
@@ -322,10 +348,12 @@ class MirrorEngine {
         }
       }
       await this._pruneFollowerPages(follower, 'startup');
+      if (this.followers.get(profile.id) !== follower) return;
       follower.restartAttempts = 0;
       this.launchProgress.completed++;
       this.onLog({ level: 'info', text: `${profile.name} is ready.` });
     } catch (error) {
+      if (this.followers.get(profile.id) !== follower) return;
       follower.state = 'error';
       follower.lastError = shortErr(error);
       this.launchProgress.completed++;
@@ -368,6 +396,7 @@ class MirrorEngine {
     follower.lastError = `${reason}; reconnecting…`;
     this._emitStatus();
     try { if (oldContext) await oldContext.close(); } catch (_) {}
+    if (this.followers.get(profileId) !== follower) return false;
     try {
       this._prepareManagedProfileForLaunch(follower.name || 'Follower', follower.profile);
       const baseOpts = {
@@ -463,9 +492,11 @@ class MirrorEngine {
   }
 
   async stop() {
+    this._startup?.abort(new Error('The mirroring session was stopped.'));
     if (!this.running && !this.leaderCtx && !this.followers.size) return;
     this.running = false;
     this.mirroring = false;
+    this._mirrorEpoch += 1;
     if (this._poll) clearInterval(this._poll);
     this._poll = null;
     if (this._statusTimer) clearTimeout(this._statusTimer);
@@ -491,8 +522,7 @@ class MirrorEngine {
     this.followers.clear();
     this.leaderPages.clear();
     this.activeLeaderPage = null;
-    try { if (leader) await leader.close(); } catch (_) {}
-    await Promise.all(followers.map(async (context) => {
+    await Promise.all([leader, ...followers].filter(Boolean).map(async (context) => {
       try { await context.close(); } catch (_) {}
     }));
 

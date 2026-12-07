@@ -1,8 +1,9 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, powerMonitor, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('node:url');
 const { ProfileStore, installedDataPath } = require('./profiles');
 const { MirrorEngine } = require('./mirror-engine');
 const { LicenseClient, STATE } = require('./license-client');
@@ -17,6 +18,7 @@ let store = null;
 let engine = null;
 let license = null;
 let licenseNavigationTimer = null;
+let licenseOperation = false;
 let diagnostics = null;
 
 // Keep manual development and UI verification isolated from installed data.
@@ -130,9 +132,6 @@ function send(channel, data) {
  *   active            → load the control panel + start heartbeat
  *   needs_activation  → load activate.html
  *   blocked           → load blocked.html
- *
- * Also wires the live "revoked → block" transition so that if the admin
- * suspends/cancels mid-session, the window swaps to the blocked screen.
  */
 async function runLicenseGate() {
   const result = await license.checkAtBoot();
@@ -141,19 +140,6 @@ async function runLicenseGate() {
   if (result.state === STATE.ACTIVE) {
     license.startHeartbeat();
   }
-
-  // Live revocation during a heartbeat.
-  license.on('blocked', (reason) => {
-    if (engine) { try { engine.stop(); } catch (_) {} }
-    license.stopHeartbeat();
-    if (win && !win.isDestroyed()) {
-      win.loadFile(path.join(__dirname, '..', 'renderer', licensePageForState(STATE.BLOCKED)))
-        .then(() => send('license:blocked', { reason }))
-        .catch((error) => {
-          console.error('[license] could not open the locked screen:', error.message);
-        });
-    }
-  });
 }
 
 async function applyLicenseState(result) {
@@ -166,7 +152,7 @@ async function applyLicenseState(result) {
 
   await win.loadFile(path.join(__dirname, '..', 'renderer', page));
 
-  if (result.state === STATE.ACTIVE) {
+  if (result.state === STATE.ACTIVE && license.getState() === STATE.ACTIVE) {
     license.startHeartbeat();
   }
 }
@@ -196,6 +182,15 @@ app.whenReady().then(async () => {
     },
   });
   license = new LicenseClient();
+  license.on('blocked', (reason) => {
+    if (licenseNavigationTimer) clearTimeout(licenseNavigationTimer);
+    licenseNavigationTimer = null;
+    void engine.stop().catch((error) => console.error('[license] could not close browsers:', error.message));
+    void applyLicenseState({ state: STATE.BLOCKED })
+      .then(() => send('license:blocked', { reason }))
+      .catch((error) => console.error('[license] could not open the locked screen:', error.message));
+  });
+  powerMonitor.on('resume', () => { void license.checkActiveAccess(true); });
 
   // Set a strict CSP on the renderer session in production.
   if (app.isPackaged) {
@@ -221,11 +216,10 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', async () => {
   if (licenseNavigationTimer) clearTimeout(licenseNavigationTimer);
   licenseNavigationTimer = null;
+  // A normal shutdown keeps the local activation and device lease.
+  stopLicenseForShutdown(license);
   try {
     if (engine) await engine.stop();
-    // A normal app/Windows shutdown must keep this computer activated.
-    // Device release is an explicit portal/admin action, not an exit action.
-    stopLicenseForShutdown(license);
   } catch (_) {}
   if (diagnostics) diagnostics.flushSync();
   if (process.platform !== 'darwin') app.quit();
@@ -263,6 +257,7 @@ ipcMain.handle('session:start', async () => {
   if (!leaderProfile || followerProfiles.length !== followerIds.length) {
     throw new Error('One or more selected profiles no longer exist.');
   }
+  if (!await license.checkActiveAccess(true)) throw new Error('An active license is required to start mirroring.');
 
   store.touch(leaderId);
   followerIds.forEach((id) => store.touch(id));
@@ -291,7 +286,10 @@ ipcMain.handle('session:stop', async () => {
   return engine.status();
 });
 
-ipcMain.handle('mirror:set', (_e, on) => engine.setMirroring(on));
+ipcMain.handle('mirror:set', async (_e, on) => {
+  if (on && !await license.checkActiveAccess(true)) throw new Error('An active license is required to resume mirroring.');
+  return engine.setMirroring(on);
+});
 
 ipcMain.handle('session:focus-profile', (_e, profileId) => engine.focusProfile(profileId));
 ipcMain.handle('session:retry-follower', (_e, profileId) => engine.retryFollower(profileId));
@@ -305,6 +303,16 @@ ipcMain.handle('session:layout', (_e, layout) => {
 // Boot probe: renderer asks "what state are we in?" to pick its screen.
 ipcMain.handle('license:open-purchase', () => shell.openExternal(LICENSE_PURCHASE_URL));
 
+ipcMain.handle('license:paste-key', (event) => {
+  const state = license.getState();
+  const url = pathToFileURL(path.join(__dirname, '..', 'renderer', licensePageForState(state))).href;
+  if (state === STATE.ACTIVE || event.sender !== win?.webContents
+    || event.senderFrame !== event.sender.mainFrame || event.senderFrame?.url !== url) {
+    throw new Error('Paste is available on the activation screen.');
+  }
+  return clipboard.readText().slice(0, 256);
+});
+
 ipcMain.handle('license:check', () => {
   return {
     state: license.getState(),
@@ -314,7 +322,17 @@ ipcMain.handle('license:check', () => {
 });
 
 // Re-check state online (e.g. from Retry button on blocked screen)
-ipcMain.handle('license:retry', async () => {
+async function withLicenseOperation(operation) {
+  if (licenseOperation || license.getState() === STATE.ACTIVE) throw new Error('A license check is already in progress.');
+  licenseOperation = true;
+  try {
+    return await operation();
+  } finally {
+    licenseOperation = false;
+  }
+}
+
+ipcMain.handle('license:retry', () => withLicenseOperation(async () => {
   const result = await license.checkAtBoot();
   // Keep a repeatedly blocked renderer alive so it can receive this result
   // and show useful feedback. Successful states navigate after the reply.
@@ -322,10 +340,9 @@ ipcMain.handle('license:retry', async () => {
     scheduleLicenseState(result);
   }
   return result;
-});
+}));
 
-// Activate with a key the user typed in activate.html.
-ipcMain.handle('license:activate', async (_e, key) => {
+ipcMain.handle('license:activate', (_e, key) => withLicenseOperation(async () => {
   const r = await license.activate(key);
   if (r.ok) {
     // Let the renderer receive the successful IPC response before replacing
@@ -333,7 +350,7 @@ ipcMain.handle('license:activate', async (_e, key) => {
     scheduleLicenseState({ state: STATE.ACTIVE }, 450);
   }
   return r;
-});
+}));
 
 // Current license info (label/status) — for an "About / License" display.
 ipcMain.handle('license:status', () => {

@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { chromium } = require('playwright-core');
 const {
   MirrorEngine,
   isFollowerHelperTopLevelUrl,
@@ -34,6 +35,25 @@ function queuedEngine() {
   });
   return { engine, page, state };
 }
+
+test('stopping while Chrome is launching closes the late context and keeps mirroring off', async (t) => {
+  let finishLaunch;
+  let closed = false;
+  t.mock.method(chromium, 'launchPersistentContext', () => new Promise((resolve) => { finishLaunch = resolve; }));
+  const engine = new MirrorEngine();
+  engine._prepareManagedProfileForLaunch = () => {};
+
+  const started = engine.start({
+    leaderProfile: { id: 'leader', dir: 'isolated-leader' },
+    followerProfiles: [{ id: 'follower', dir: 'isolated-follower' }],
+  });
+  await engine.stop();
+  finishLaunch({ close: async () => { closed = true; } });
+  await assert.rejects(started, /stopped/);
+  assert.equal(closed, true);
+  assert.equal(engine.status().running, false);
+  assert.equal(engine.leaderCtx, null);
+});
 
 test('preserves serial event order inside each healthy follower queue', () => {
   const { engine, page, state } = queuedEngine();

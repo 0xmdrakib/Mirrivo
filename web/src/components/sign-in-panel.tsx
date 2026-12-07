@@ -7,6 +7,7 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { brandIcon } from "@/lib/site";
 
 export function SignInPanel({ googleConfigured }: { googleConfigured: boolean }) {
   const [loading, setLoading] = useState(false);
@@ -30,7 +31,7 @@ export function SignInPanel({ googleConfigured }: { googleConfigured: boolean })
       <section className="sign-in-panel">
         <ThemeToggle className="sign-in-theme-toggle" />
         <Link className="sign-in-brand" href="/" aria-label="Mirrivo home">
-          <Image src="/brand-icon.png" alt="Mirrivo" width={46} height={46} priority />
+          <Image src={brandIcon} alt="Mirrivo" width={46} height={46} priority />
           <span>
             <strong>Mirrivo</strong>
             <small>Hosted access console</small>

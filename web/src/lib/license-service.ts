@@ -10,7 +10,7 @@ import {
   licenseKeyHash,
   maskLicenseKey,
 } from "@/lib/crypto";
-import { signDesktopToken, verifyDesktopResumeToken, verifyDesktopToken } from "@/lib/license-token";
+import { signDesktopToken, verifyDesktopResumeToken, verifyDesktopToken, type DesktopClaims } from "@/lib/license-token";
 import { ApiError } from "@/lib/utils";
 
 export const LEASE_DURATION_MS = 10 * 60 * 1000;
@@ -310,25 +310,12 @@ export async function renewDesktopSession(
       .from(schema.licenses)
       .where(eq(schema.licenses.id, claims.licenseId))
       .limit(1);
-    if (!license) throw new ApiError("INVALID_KEY", "License no longer exists.", 404);
-    const stateError = licenseError(license, now);
-    if (stateError) throw stateError;
-    if (license.tokenVersion !== claims.tokenVersion) {
-      throw new ApiError("SESSION_REPLACED", "This activation session was replaced.", 409);
-    }
-
     const [lease] = await tx
       .select()
       .from(schema.deviceLeases)
-      .where(eq(schema.deviceLeases.licenseId, license.id))
+      .where(eq(schema.deviceLeases.licenseId, claims.licenseId))
       .limit(1);
-    if (
-      !lease ||
-      lease.sessionId !== claims.sessionId ||
-      lease.deviceId !== claims.deviceId
-    ) {
-      throw new ApiError("SESSION_REPLACED", "This activation session was replaced.", 409);
-    }
+    validateDesktopSession(claims, license, lease, now);
 
     await tx
       .update(schema.deviceLeases)
@@ -356,6 +343,31 @@ export async function renewDesktopSession(
     token: await signDesktopToken(claims),
     license: publicLicense(result, leaseExpiresAt),
   };
+}
+
+export async function checkDesktopSession(token: string) {
+  const claims = await verifyDesktopToken(token);
+  const [row] = await db.select({ license: schema.licenses, lease: schema.deviceLeases })
+    .from(schema.licenses)
+    .leftJoin(schema.deviceLeases, eq(schema.licenses.id, schema.deviceLeases.licenseId))
+    .where(eq(schema.licenses.id, claims.licenseId))
+    .limit(1);
+  validateDesktopSession(claims, row?.license, row?.lease, new Date());
+}
+
+function validateDesktopSession(
+  claims: DesktopClaims,
+  license: LicenseRow | undefined,
+  lease: typeof schema.deviceLeases.$inferSelect | null | undefined,
+  now: Date,
+): asserts license is LicenseRow {
+  if (!license) throw new ApiError("INVALID_KEY", "License no longer exists.", 404);
+  const stateError = licenseError(license, now);
+  if (stateError) throw stateError;
+  if (license.tokenVersion !== claims.tokenVersion || !lease
+    || lease.sessionId !== claims.sessionId || lease.deviceId !== claims.deviceId) {
+    throw new ApiError("SESSION_REPLACED", "This activation session was replaced.", 409);
+  }
 }
 
 export async function resumeDesktopSession(input: {

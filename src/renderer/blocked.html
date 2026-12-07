@@ -9,9 +9,9 @@
   <link rel="stylesheet" href="auth.css" />
   <link rel="stylesheet" href="design-system.css" />
 </head>
-<body>
+<body class="auth-screen">
   <div class="auth-wrap">
-    <div class="auth-card">
+    <div class="auth-card auth-card-blocked">
       <div class="auth-lockup">
         <span class="auth-brand">
           <img src="icon.png" alt="Mirrivo" />
@@ -30,17 +30,28 @@
         administrator to restore access.
       </p>
 
-      <button class="auth-btn" id="retryBtn" type="button">Retry</button>
-      <p class="retry-status" id="retryStatus" role="status" aria-live="polite"></p>
+      <form id="activateForm" autocomplete="off">
+        <label for="keyInput" class="auth-key-label">Use a license key</label>
+        <div class="auth-key-row">
+          <input id="keyInput" class="key-input" type="text" placeholder="CMIR-XXXX-XXXX-XXXX-XXXX" spellcheck="false" autocapitalize="characters" maxlength="24" required />
+          <button class="auth-purchase-btn" id="pasteBtn" type="button">Paste</button>
+        </div>
+        <button class="auth-btn" id="activateBtn" type="submit">Activate</button>
+      </form>
+      <div id="errorBox" class="auth-error" role="alert" hidden></div>
 
-      <p class="auth-foot">
-        If you believe this is an error, share this device's details with your
-        administrator.
-      </p>
+      <div class="auth-purchase auth-recovery-actions">
+        <button class="auth-purchase-btn" id="retryBtn" type="button">Retry current license</button>
+        <button class="auth-purchase-btn" id="purchaseBtn" type="button">Get a license</button>
+      </div>
+      <p class="retry-status" id="retryStatus" role="status" aria-live="polite"></p>
     </div>
   </div>
 
+  <div id="toast" class="auth-toast" role="status" hidden></div>
   <script src="lucide-icons.js"></script>
+  <script src="license-key.js"></script>
+  <script src="activate.js"></script>
   <script src="blocked.js"></script>
 </body>
 </html>

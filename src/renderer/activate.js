@@ -3,6 +3,7 @@
 const form = document.getElementById('activateForm');
 const keyInput = document.getElementById('keyInput');
 const btn = document.getElementById('activateBtn');
+const pasteBtn = document.getElementById('pasteBtn');
 const purchaseBtn = document.getElementById('purchaseBtn');
 const errorBox = document.getElementById('errorBox');
 const toast = document.getElementById('toast');
@@ -38,6 +39,10 @@ keyInput.addEventListener('paste', (event) => {
   if (!pasted) return;
 
   event.preventDefault();
+  pasteKeyText(pasted);
+});
+
+function pasteKeyText(pasted) {
   const next = formatLicenseKeyPaste(
     keyInput.value,
     keyInput.selectionStart,
@@ -47,6 +52,19 @@ keyInput.addEventListener('paste', (event) => {
   keyInput.value = next.value;
   keyInput.setSelectionRange(next.caret, next.caret);
   errorBox.hidden = true;
+}
+
+pasteBtn.addEventListener('click', async () => {
+  if (submitting || keyInput.readOnly) return;
+  try {
+    const text = await window.api.pasteLicenseKey();
+    if (submitting || keyInput.readOnly) return;
+    if (!text.trim()) throw new Error('Empty clipboard');
+    pasteKeyText(text);
+    keyInput.focus();
+  } catch {
+    showError('Copy a license key to your clipboard and try again.');
+  }
 });
 
 function showError(message) {
@@ -95,6 +113,9 @@ form.addEventListener('submit', async (event) => {
 
   submitting = true;
   btn.disabled = true;
+  pasteBtn.disabled = true;
+  const retryBtn = document.getElementById('retryBtn');
+  if (retryBtn) retryBtn.disabled = true;
   keyInput.readOnly = true;
   btn.textContent = 'Activating...';
   errorBox.hidden = true;
@@ -127,10 +148,12 @@ form.addEventListener('submit', async (event) => {
       submitting = false;
       keyInput.readOnly = false;
       btn.disabled = false;
+      pasteBtn.disabled = false;
+      if (retryBtn) retryBtn.disabled = false;
       btn.textContent = 'Activate';
       keyInput.focus();
     }
   }
 });
 
-keyInput.focus();
+if (!document.getElementById('retryBtn')) keyInput.focus();

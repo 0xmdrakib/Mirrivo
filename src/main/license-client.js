@@ -20,6 +20,7 @@ const OFFLINE_GRACE_MS = (!app || !app.isPackaged) && process.env.CM_LICENSE_OFF
   ? Math.max(0, Number(process.env.CM_LICENSE_OFFLINE_GRACE_MS) || 0)
   : 7 * 24 * 60 * 60 * 1000;
 const HEARTBEAT_INTERVAL_MS = 60 * 1000;
+const ACCESS_CHECK_INTERVAL_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 8000;
 
 function runtimeApiBase() {
@@ -46,7 +47,8 @@ class LicenseClient extends EventEmitter {
     this._license = null;
     this._token = null;
     this._lastVerifiedAt = 0;
-    this._heartbeatTimer = null;
+    this._watch = null;
+    this._knownBlock = null;
     this._releaseSent = false;
     this._reason = null;
     this._deviceId = null;
@@ -94,6 +96,7 @@ class LicenseClient extends EventEmitter {
         license,
         deviceId: this._deviceId,
         lastVerifiedAt,
+        blockedReason: this._knownBlock,
         savedAt: Date.now(),
       });
       const encrypted = safeStorage.encryptString(data);
@@ -156,6 +159,7 @@ class LicenseClient extends EventEmitter {
     const code = error.code || (error.cause && error.cause.code);
     return error.name === 'AbortError'
       || error.name === 'TypeError'
+      || error.status >= 500 || error.status === 429
       || ['ABORT_ERR', 'ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'NETWORK'].includes(code);
   }
 
@@ -181,6 +185,7 @@ class LicenseClient extends EventEmitter {
     this._token = stored.token;
     this._license = stored.license || null;
     this._lastVerifiedAt = stored.lastVerifiedAt || 0;
+    this._knownBlock = stored.blockedReason || null;
     await this._resolveDeviceId(stored);
     try {
       const result = await this._call('verify', { token: this._token, app_version: APP_VERSION });
@@ -208,7 +213,7 @@ class LicenseClient extends EventEmitter {
       }
       // Never erase a recoverable device binding merely because verification
       // failed. Retry can resume it after connectivity/admin state is fixed.
-      const reason = failure.code || (isHardFailure(error.code) ? error.code : 'UNVERIFIED');
+      const reason = isHardFailure(failure.code) ? failure.code : this._knownBlock || 'UNVERIFIED';
       this._setState(STATE.BLOCKED, reason);
       return { state: STATE.BLOCKED, reason };
     }
@@ -216,7 +221,7 @@ class LicenseClient extends EventEmitter {
 
   _canUseCachedActivation(error) {
     const age = Date.now() - this._lastVerifiedAt;
-    return age < OFFLINE_GRACE_MS
+    return !this._knownBlock && age < OFFLINE_GRACE_MS
       && (this._isTransient(error) || (error && error.code === 'BAD_TOKEN'));
   }
 
@@ -244,6 +249,7 @@ class LicenseClient extends EventEmitter {
       this._license = result.license;
       this._lastVerifiedAt = Date.now();
       this._releaseSent = false;
+      this._knownBlock = null;
       if (!this._writeStored(this._token, this._license, this._lastVerifiedAt)) {
         // Do not report a successful activation that will disappear on the
         // next boot. Release only this just-created, unusable session so the
@@ -272,40 +278,76 @@ class LicenseClient extends EventEmitter {
   startHeartbeat() {
     this.stopHeartbeat();
     this._releaseSent = false;
+    const watch = { nextRenewal: Date.now() + HEARTBEAT_INTERVAL_MS, supportsStatus: true, timer: null, pending: null };
+    this._watch = watch;
     const tick = async () => {
-      if (this._state !== STATE.ACTIVE || !this._token) return;
-      try {
-        const result = await this._call('heartbeat', {
-          token: this._token,
-          app_version: APP_VERSION,
-        });
-        if (result.valid === false) throw Object.assign(new Error(result.error || 'License invalid'), { code: result.code });
-        this._accept(result);
-      } catch (error) {
-        let failure = error;
-        if (error.code === 'BAD_TOKEN') {
-          try {
-            const resumed = await this._resumeStoredSession();
-            this._accept(resumed);
-            return;
-          } catch (resumeError) {
-            failure = isMissingResumeEndpoint(resumeError) ? error : resumeError;
-          }
-        }
-        if (this._canUseCachedActivation(failure)) return;
-        if (isHardFailure(failure.code) || failure.code === 'BAD_TOKEN') {
-          this._setState(STATE.BLOCKED, failure.code);
-        }
+      await this.checkActiveAccess();
+      if (this._watch === watch && this._state === STATE.ACTIVE) {
+        watch.timer = setTimeout(tick, ACCESS_CHECK_INTERVAL_MS);
+        watch.timer.unref();
       }
     };
-    tick();
-    this._heartbeatTimer = setInterval(tick, HEARTBEAT_INTERVAL_MS);
-    if (this._heartbeatTimer.unref) this._heartbeatTimer.unref();
+    void tick();
   }
 
   stopHeartbeat() {
-    if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
-    this._heartbeatTimer = null;
+    if (this._watch) clearTimeout(this._watch.timer);
+    this._watch = null;
+  }
+
+  checkActiveAccess(force = false) {
+    const watch = this._watch;
+    if (this._state !== STATE.ACTIVE || !this._token || !watch) return Promise.resolve(false);
+    if (!watch.pending) {
+      watch.pending = this._checkActiveAccess(watch, force).finally(() => { watch.pending = null; });
+    }
+    return watch.pending;
+  }
+
+  async _checkActiveAccess(watch, force) {
+    const current = () => this._watch === watch && this._state === STATE.ACTIVE;
+    const heartbeat = () => {
+      watch.nextRenewal = Date.now() + HEARTBEAT_INTERVAL_MS;
+      return this._call('heartbeat', { token: this._token, app_version: APP_VERSION });
+    };
+    try {
+      const renew = Date.now() >= watch.nextRenewal || (force && !watch.supportsStatus);
+      if (!renew && !watch.supportsStatus) return current();
+      let result;
+      if (renew) {
+        result = await heartbeat();
+      } else {
+        try {
+          result = await this._call('status', { token: this._token });
+        } catch (error) {
+          if (!isMissingResumeEndpoint(error) || !current()) throw error;
+          watch.supportsStatus = false;
+          result = await heartbeat();
+        }
+      }
+      if (!current()) return false;
+      if (result.valid !== true) throw Object.assign(new Error('License status could not be verified'), { code: result.code || 'NETWORK' });
+      if (renew || !watch.supportsStatus) this._accept(result);
+      else this._lastVerifiedAt = Date.now();
+    } catch (error) {
+      let failure = error;
+      if (!current()) return false;
+      if (error.code === 'BAD_TOKEN') {
+        try {
+          const resumed = await this._resumeStoredSession();
+          if (!current()) return false;
+          this._accept(resumed);
+          return true;
+        } catch (resumeError) {
+          failure = isMissingResumeEndpoint(resumeError) ? error : resumeError;
+        }
+      }
+      if (!current()) return false;
+      if (this._canUseCachedActivation(failure)) return true;
+      this._setState(STATE.BLOCKED, isHardFailure(failure.code) ? failure.code : 'UNVERIFIED');
+      return false;
+    }
+    return current();
   }
 
   async release() {
@@ -319,6 +361,7 @@ class LicenseClient extends EventEmitter {
     this._token = result.token || this._token;
     this._license = result.license || this._license;
     this._lastVerifiedAt = Date.now();
+    this._knownBlock = null;
     this._writeStored(this._token, this._license, this._lastVerifiedAt);
   }
 
@@ -326,6 +369,10 @@ class LicenseClient extends EventEmitter {
     const previous = this._state;
     this._state = next;
     this._reason = reason || null;
+    if (next === STATE.BLOCKED && reason !== 'BAD_TOKEN' && isHardFailure(reason) && this._token) {
+      this._knownBlock = reason;
+      this._writeStored(this._token, this._license, this._lastVerifiedAt);
+    }
     if (previous !== next) {
       this.emit('state', next, reason);
       if (next === STATE.BLOCKED) this.emit('blocked', reason);
@@ -351,7 +398,7 @@ function isMissingResumeEndpoint(error) {
   return !!(error && (
     error.code === 'NOT_FOUND'
     || error.code === 'HTTP_404'
-    || error.status === 404
+    || (!error.code && error.status === 404)
   ));
 }
 

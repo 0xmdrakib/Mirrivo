@@ -18,8 +18,12 @@ const REASONS = {
     message: 'This license is active on another computer. Release that computer from the web portal first.',
   },
   SESSION_REPLACED: {
-    title: 'Session Replaced',
-    message: 'Another computer activated this license. Return to the portal if you need to release it.',
+    title: 'Activation Ended',
+    message: 'This computer’s activation has ended. Enter an active license key to use Mirrivo again.',
+  },
+  DEVICE_MISMATCH: {
+    title: 'License Needs Activation',
+    message: 'Enter a license key to activate this computer.',
   },
   UNVERIFIED: {
     title: 'Could Not Verify License',
@@ -41,6 +45,9 @@ const REASONS = {
 
 const retryBtn = document.getElementById('retryBtn');
 const retryStatus = document.getElementById('retryStatus');
+const activationInput = document.getElementById('keyInput');
+const activationBtn = document.getElementById('activateBtn');
+const pasteKeyBtn = document.getElementById('pasteBtn');
 let retrying = false;
 
 function applyReason(reason) {
@@ -85,6 +92,9 @@ retryBtn.addEventListener('click', async () => {
   if (retrying) return;
   retrying = true;
   retryBtn.disabled = true;
+  activationBtn.disabled = true;
+  pasteKeyBtn.disabled = true;
+  activationInput.readOnly = true;
   retryBtn.textContent = 'Checking...';
   setRetryStatus('Contacting the license server...', 'checking');
 
@@ -129,7 +139,10 @@ retryBtn.addEventListener('click', async () => {
     if (retryStatus.dataset.state !== 'success') {
       retrying = false;
       retryBtn.disabled = false;
-      retryBtn.textContent = 'Retry';
+      retryBtn.textContent = 'Retry current license';
+      activationBtn.disabled = false;
+      pasteKeyBtn.disabled = false;
+      activationInput.readOnly = false;
     }
   }
 });

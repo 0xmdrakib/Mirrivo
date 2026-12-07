@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="auth.css" />
   <link rel="stylesheet" href="design-system.css" />
 </head>
-<body>
+<body class="auth-screen">
   <div class="auth-wrap">
     <div class="auth-card">
       <div class="auth-lockup">
@@ -25,18 +25,21 @@
       <p class="sub">Enter the license key you received to activate this device.</p>
 
       <form id="activateForm" autocomplete="off">
-        <input
-          id="keyInput"
-          class="key-input"
-          type="text"
-          aria-label="License key"
-          placeholder="CMIR-XXXX-XXXX-XXXX-XXXX"
-          spellcheck="false"
-          autocapitalize="characters"
-          inputmode="text"
-          maxlength="24"
-          required
-        />
+        <div class="auth-key-row">
+          <input
+            id="keyInput"
+            class="key-input"
+            type="text"
+            aria-label="License key"
+            placeholder="CMIR-XXXX-XXXX-XXXX-XXXX"
+            spellcheck="false"
+            autocapitalize="characters"
+            inputmode="text"
+            maxlength="24"
+            required
+          />
+          <button class="auth-purchase-btn" id="pasteBtn" type="button">Paste</button>
+        </div>
         <button class="auth-btn" id="activateBtn" type="submit">Activate</button>
       </form>
 

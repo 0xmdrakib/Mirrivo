@@ -25,11 +25,32 @@ function createMockLicenseServer(port = 0) {
   let activationCalls = 0;
   let resumeCalls = 0;
   let released = false;
-  const server = http.createServer((request, response) => {
+  let liveStatus = 'active';
+  let liveChecks = 0;
+  const server = http.createServer(async (request, response) => {
     const path = new URL(request.url, `http://${request.headers.host}`).pathname;
 
     if (path === '/health') {
       send(response, 200, { ok: true, retryVerifyCalls });
+      return;
+    }
+
+    if (path.startsWith('/api/v1/license-live/')) {
+      if (path.endsWith('/status')) liveChecks += 1;
+      if (liveStatus === 'offline') {
+        send(response, 503, { code: 'NETWORK', error: 'Local test provider is offline.' });
+        return;
+      }
+      if (path.endsWith('/activate')) {
+        let raw = '';
+        for await (const chunk of request) raw += chunk.toString();
+        if (JSON.parse(raw).license_key === 'CMIR-QWER-TYUI-OPAS-DFGH') liveStatus = 'active';
+      }
+      if (liveStatus === 'suspended') {
+        send(response, 403, { code: 'SUSPENDED', error: 'This license has been suspended.' });
+        return;
+      }
+      send(response, 200, path.endsWith('/status') ? { valid: true } : activeLicense());
       return;
     }
 
@@ -125,7 +146,8 @@ function createMockLicenseServer(port = 0) {
       const address = server.address();
       resolve({
         baseUrl: `http://127.0.0.1:${address.port}`,
-        stats: () => ({ retryVerifyCalls, releaseCalls, activationCalls, resumeCalls, released }),
+        stats: () => ({ retryVerifyCalls, releaseCalls, activationCalls, resumeCalls, released, liveChecks }),
+        setLiveStatus: (status) => { liveStatus = status; },
         close: () => new Promise((done) => server.close(done)),
       });
     });
